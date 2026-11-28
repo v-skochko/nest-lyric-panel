@@ -30,6 +30,7 @@ for width in (600, 768, 1024, 1400):
         ("media_play_pause", "media_player.b_speaker"),
         ("media_next_track", "media_player.b_speaker"),
     ]
+    assert result["volumeVisible"] and result["volumeBubbles"] == 7
     assert result["buttonOrder"] == ["volume_down", "media_previous_track", "media_play_pause", "media_next_track", "volume_up"]
     assert result["centerDelta"] < 1 and result["playWidth"] > result["otherWidth"]
     assert result["playColor"] == "rgb(29, 185, 84)" and result["volumeColors"] == ["rgb(211, 227, 253)"] * 2

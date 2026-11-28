@@ -37,7 +37,7 @@ results.youtubePlayer=card.player;results.youtubeTimeline=card.timelinePlayer;re
 card.shadowRoot.querySelector('[data-command="volume_up"]').click();
 card.shadowRoot.querySelector('[data-command="media_play_pause"]').click();
 card.shadowRoot.querySelector('[data-command="media_next_track"]').click();
-const bar=card.shadowRoot.querySelector('.progress-track');bar.click();bar.dispatchEvent(new Event('change'));
+h.states['media_player.b_speaker'].attributes.volume_level=.2;card.hass=h;h.states['media_player.b_speaker'].attributes.volume_level=.7;card.hass=h;results.volumeBubbles=card.shadowRoot.querySelectorAll('.volume-dot.on').length;results.volumeVisible=!card.shadowRoot.querySelector('.volume-indicator').hidden;const bar=card.shadowRoot.querySelector('.progress-track');bar.click();bar.dispatchEvent(new Event('change'));
 const buttons=[...card.shadowRoot.querySelectorAll('.controls button')];
 const controls=card.shadowRoot.querySelector('.controls').getBoundingClientRect(),first=buttons[0].getBoundingClientRect(),last=buttons[4].getBoundingClientRect();
 results.buttonOrder=buttons.map(b=>b.dataset.command);
