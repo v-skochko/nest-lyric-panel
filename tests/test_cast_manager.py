@@ -103,6 +103,17 @@ class CastTest(unittest.IsolatedAsyncioTestCase):
         self.h.states.values['wiim'].attributes.update(media_title='Old', media_artist='Other')
         self.assertEqual(self.z.active_source, 'ma')
 
+    async def test_missing_hardware_metadata_never_falls_back_to_stale_queue(self):
+        self.z = manager.CastZone(self.h, {'name':'Kitchen', 'display':'screen', 'primary_player':'ma', 'additional_players':['cast'], 'control_player':'wiim', 'dashboard_path':'lovelace', 'view_path':'nest', 'view_title':'Nest'})
+        self.h.states.values.update({'ma': State('playing', media_title='Old', media_artist='Other'), 'cast': State('playing', media_title='Current', media_artist='Artist'), 'wiim': State('playing', media_title='Current', media_artist='Artist')})
+        self.z.policy.update_source('ma', True, 1)
+        self.z.policy.update_source('cast', True, 2)
+        self.assertEqual(self.z.active_source, 'cast')
+        self.h.states.values['wiim'] = State('playing')
+        self.assertEqual(self.z.active_source, 'cast')
+        self.z.last_confirmed_at -= 9
+        self.assertIsNone(self.z.active_source)
+
     async def test_sleeping_screen_without_mute_state_can_cast(self):
         self.h.states.values['screen'] = State('off')
         self.z.policy.update_source('music', True, 1)

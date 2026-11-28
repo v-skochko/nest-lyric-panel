@@ -22,6 +22,8 @@ class CastZone:
         self.status = 'idle'
         self.reason = 'waiting_for_playback'
         self.listeners = set()
+        self.last_confirmed_source = None
+        self.last_confirmed_at = 0
 
     @property
     def active_source(self):
@@ -40,11 +42,18 @@ class CastZone:
                 if matches:
                     # The hardware player often has no usable position; prefer
                     # the corresponding Cast or Music Assistant session.
-                    return max(matches, key=lambda entity: (entity != control, self.policy.playing[entity]))
+                    source = max(matches, key=lambda entity: (entity != control, self.policy.playing[entity]))
+                    self.last_confirmed_source, self.last_confirmed_at = source, time.monotonic()
+                    return source
                 # Never substitute a conflicting track from a stale queue.
                 # The physical player is a safer temporary source until the
                 # corresponding session publishes matching metadata.
+                self.last_confirmed_source, self.last_confirmed_at = control, time.monotonic()
                 return control
+        if control:
+            if self.last_confirmed_source and time.monotonic() - self.last_confirmed_at < 8:
+                return self.last_confirmed_source
+            return None
         return self.policy.active_source
 
     def start(self):
