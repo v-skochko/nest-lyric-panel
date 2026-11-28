@@ -103,6 +103,17 @@ class CastTest(unittest.IsolatedAsyncioTestCase):
         self.h.states.values['wiim'].attributes.update(media_title='Old', media_artist='Other')
         self.assertEqual(self.z.active_source, 'ma')
 
+    async def test_pause_does_not_switch_to_stale_playing_queue(self):
+        self.z = manager.CastZone(self.h, {'name':'Kitchen', 'display':'screen', 'primary_player':'ma', 'additional_players':['cast'], 'control_player':'wiim', 'dashboard_path':'lovelace', 'view_path':'nest', 'view_title':'Nest'})
+        self.h.states.values.update({'ma': State('playing', media_title='Old', media_artist='Other'), 'cast': State('playing', media_title='Current', media_artist='Artist'), 'wiim': State('playing', media_title='Current', media_artist='Artist')})
+        self.z.policy.update_source('ma', True, 1)
+        self.z.policy.update_source('cast', True, 2)
+        self.assertEqual(self.z.active_source, 'cast')
+        self.h.states.values['wiim'].state = 'paused'
+        self.h.states.values['cast'].state = 'paused'
+        self.z.policy.update_source('cast', False, 3)
+        self.assertEqual(self.z.active_source, 'wiim')
+
     async def test_missing_hardware_metadata_never_falls_back_to_stale_queue(self):
         self.z = manager.CastZone(self.h, {'name':'Kitchen', 'display':'screen', 'primary_player':'ma', 'additional_players':['cast'], 'control_player':'wiim', 'dashboard_path':'lovelace', 'view_path':'nest', 'view_title':'Nest'})
         self.h.states.values.update({'ma': State('playing', media_title='Old', media_artist='Other'), 'cast': State('playing', media_title='Current', media_artist='Artist'), 'wiim': State('playing', media_title='Current', media_artist='Artist')})

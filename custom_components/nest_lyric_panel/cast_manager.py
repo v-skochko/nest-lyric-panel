@@ -30,7 +30,7 @@ class CastZone:
         """Prefer the source reporting the track actually seen by the player."""
         control = self.config.get('control_player')
         state = self.hass.states.get(control) if control else None
-        if state and state.state in ('playing', 'buffering'):
+        if state and state.state in ('playing', 'buffering', 'paused'):
             title = state.attributes.get('media_title')
             artist = state.attributes.get('media_artist')
             if title and artist:
