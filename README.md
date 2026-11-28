@@ -48,7 +48,7 @@ Lyrics are looked up from [LRCLIB](https://lrclib.net/). Translation is optional
 2. Add the following URL as a **JavaScript module**:
 
    ```text
-   /nest_lyric_panel/nest-lyric-display.js?v=0.10.5
+   /nest_lyric_panel/nest-lyric-display.js?v=0.10.6
    ```
 
 3. Reload your browser. After an update, change the version in this URL to match the new release and reload the dashboard or restart the Cast view.
