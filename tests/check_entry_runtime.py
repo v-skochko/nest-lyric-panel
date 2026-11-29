@@ -14,7 +14,7 @@ async def main():
     zone = MagicMock()
     zone.listeners = set()
     hass = SimpleNamespace(
-        data={DOMAIN: {'settings_initialized': True}},
+        data={DOMAIN: {'settings_initialized': True, 'settings': {'translation_url': 'http://translator.local/translate'}}},
         config_entries=SimpleNamespace(async_forward_entry_setups=AsyncMock(), async_unload_platforms=AsyncMock(return_value=True)),
     )
     entry = SimpleNamespace(unique_id=DOMAIN, async_on_unload=MagicMock(), add_update_listener=MagicMock())
@@ -23,6 +23,8 @@ async def main():
          patch('custom_components.nest_lyric_panel.zones.zones', return_value=[item]):
         assert await async_setup_entry(hass, entry)
         assert entry.runtime_data.zones == {'zone-1': zone}
+        assert 'text' not in hass.config_entries.async_forward_entry_setups.await_args.args[1]
+        assert hass.data[DOMAIN]['settings']['translation_url'] == 'http://translator.local/translate'
         assert 'zones' not in hass.data[DOMAIN]
         zone.start.assert_called_once()
         assert await async_unload_entry(hass, entry)

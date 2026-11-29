@@ -45,11 +45,6 @@
         "name": "Synchronization offset in seconds"
       }
     },
-    "text": {
-      "translation_url": {
-        "name": "Translation server URL"
-      }
-    },
     "select": {
       "primary_player": {
         "name": "Primary player"

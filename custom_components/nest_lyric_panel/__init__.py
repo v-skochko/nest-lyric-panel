@@ -141,7 +141,7 @@ async def async_setup_entry(hass:HomeAssistant,entry:PanelConfigEntry):
         entry.runtime_data.zones[subentry.subentry_id] = zone
         zone.start()
     entry.async_on_unload(entry.add_update_listener(_reload_zones))
-    await hass.config_entries.async_forward_entry_setups(entry, ['number', 'text', 'sensor', 'select', 'switch'])
+    await hass.config_entries.async_forward_entry_setups(entry, ['number', 'sensor', 'select', 'switch'])
     return True
 
 async def _reload_zones(hass:HomeAssistant, entry:ConfigEntry):
@@ -150,7 +150,7 @@ async def _reload_zones(hass:HomeAssistant, entry:ConfigEntry):
 async def async_unload_entry(hass:HomeAssistant,entry:PanelConfigEntry):
     if entry.unique_id != DOMAIN:
         return True
-    if not await hass.config_entries.async_unload_platforms(entry, ['number', 'text', 'sensor', 'select', 'switch']):
+    if not await hass.config_entries.async_unload_platforms(entry, ['number', 'sensor', 'select', 'switch']):
         return False
     live_zones = entry.runtime_data.zones
     for zone in live_zones.values():
