@@ -13,7 +13,7 @@ Nest Lyric Panel brings your music to a Nest Hub, TV, or Home Assistant dashboar
 
 - 🎵 **Lyrics that follow the music** — synchronized when matching timed lyrics are available, or scrollable otherwise.
 - 🖼️ **Artwork and playback controls** — see what's playing and control supported media players.
-- 🌍 **Optional translation** — display English lyrics with Ukrainian translation using your own translation server.
+- 🌍 **Optional translation** — translate English lyrics using your own translation server.
 - 📺 **Flexible screens** — use a dashboard card or show the panel on a Cast display.
 
 > This project is an early preview. Features may behave differently across players and displays.
@@ -87,9 +87,9 @@ If YouTube Music uses a different entity for playback controls, set the zone's Y
 
 ## 🌍 Optional translation
 
-Translation is off by default. To enable English-to-Ukrainian translation, run a compatible translation server and enter its URL in **Settings → Devices & services → Nest Lyric Panel → Configure**. Original lyrics work without it.
+Translation is off by default. To enable translation of English lyrics, run a compatible translation server and enter its URL in **Settings → Devices & services → Nest Lyric Panel → Configure**. Original lyrics work without it.
 
-The repository includes an optional [local translator](translator/compose.yaml). It runs separately in Docker and downloads model files on first use. Its server has **no authentication**: keep it on a trusted network, restrict access, and do not expose it to the internet. See the [technical reference](docs/technical-reference.md) for endpoint details.
+The repository includes an optional English-to-Ukrainian example [local translator](translator/compose.yaml). It runs separately in Docker and downloads model files on first use. Its server has **no authentication**: keep it on a trusted network, restrict access, and do not expose it to the internet. See the [technical reference](docs/technical-reference.md) for endpoint details.
 
 ## 💡 Troubleshooting
 

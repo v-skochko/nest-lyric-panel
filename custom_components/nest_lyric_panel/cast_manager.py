@@ -34,6 +34,14 @@ class CastZone:
             title = state.attributes.get('media_title')
             artist = state.attributes.get('media_artist')
             if title and artist:
+                # Pause keeps the same session even if an unrelated stale queue
+                # continues to report playing.
+                previous = self.hass.states.get(self.last_confirmed_source) if self.last_confirmed_source else None
+                if (state.state == 'paused' and previous and previous.state == 'paused'
+                    and previous.attributes.get('media_title') == title
+                    and previous.attributes.get('media_artist') == artist):
+                    self.last_confirmed_at = time.monotonic()
+                    return self.last_confirmed_source
                 matches = []
                 for entity in self.policy.playing:
                     candidate = self.hass.states.get(entity)
@@ -54,7 +62,17 @@ class CastZone:
             if self.last_confirmed_source and time.monotonic() - self.last_confirmed_at < 8:
                 return self.last_confirmed_source
             return None
-        return self.policy.active_source
+        source = self.policy.active_source
+        previous = self.hass.states.get(self.last_confirmed_source) if self.last_confirmed_source else None
+        if previous and previous.state == 'paused':
+            # Sources already reporting playback before this session was
+            # selected may be stale. A newly started source can take over.
+            started = self.policy.playing.get(source, 0) if source else 0
+            if not source or started <= self.last_confirmed_at:
+                return self.last_confirmed_source
+        if source:
+            self.last_confirmed_source, self.last_confirmed_at = source, time.monotonic()
+        return source
 
     def start(self):
         now = time.monotonic()

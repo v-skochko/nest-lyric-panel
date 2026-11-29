@@ -13,7 +13,7 @@ Shared lyric options are available under **Settings → Devices & services → N
 | Maximum duration difference | 2 seconds | Timed lyrics are treated as unsynchronized if durations differ by more than this. |
 | Lyrics and translation cache duration | 60 minutes | Shared in-memory cache; 0 disables effective caching. Partial translations are reused while cached. |
 
-The optional endpoint must accept a POST body like `{"q":["Hello"],"source":"en","target":"uk","format":"text"}` and return `{"translatedText":["Привіт"]}`. Only English-to-Ukrainian is supported at present. Settings changes notify connected cards to re-evaluate the current track.
+The optional endpoint must accept a POST body like `{"q":["Hello"],"source":"en","format":"text"}` and return `{"translatedText":["Привіт"]}`. Only English-language lyrics are sent for translation; the server determines the target language. Servers requiring a target field need an adapter. Settings changes notify connected cards to re-evaluate the current track.
 
 The universal display card has a visual editor with a Cast zone or a standalone player as its source. Cast zones supply the active player and the optional YouTube control player. Its nested lyrics component is also available as a standalone card. Card options:
 

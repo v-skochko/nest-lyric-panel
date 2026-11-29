@@ -80,7 +80,7 @@ async def translate(hass,connection,msg):
             if missing:
                 session=async_get_clientsession(hass)
                 async with asyncio.timeout(60):
-                    async with session.post(url,json={'q':[key[2] for key in missing],'source':'en','target':'uk','format':'text'},allow_redirects=False) as resp:
+                    async with session.post(url,json={'q':[key[2] for key in missing],'source':'en','format':'text'},allow_redirects=False) as resp:
                         resp.raise_for_status(); content=await resp.json(content_type=None)
                 translated=content.get('translatedText') if isinstance(content,dict) else None
                 if not isinstance(translated,list) or len(translated)!=len(missing) or not all(isinstance(x,str) for x in translated):raise ValueError('Invalid translation response')

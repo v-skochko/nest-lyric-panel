@@ -22,7 +22,7 @@
           "sync_offset": "Synchronization offset in seconds"
         },
         "data_description": {
-          "translation_url": "HTTP or HTTPS address of the optional English-to-Ukrainian translator. Leave empty to disable translation.",
+          "translation_url": "HTTP or HTTPS address of the optional translation server. Leave empty to disable translation.",
           "sync_offset": "Adjust lyric timing in seconds; positive values advance highlighting.",
           "sync_tolerance": "Largest permitted difference between the track and lyric durations for synchronized lyrics.",
           "cache_minutes": "How long lyric lookups and translations are kept in memory; zero disables reuse."

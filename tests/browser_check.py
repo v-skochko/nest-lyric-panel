@@ -19,7 +19,7 @@ for width in (1024, 1124, 1125, 1400):
     for key, expected in (("nest", 36), ("uk", 36), ("web", 22), ("wide", 38)):
         item = data[key]
         assert item["firstFont"] == item["secondFont"] == expected
-        assert item["whiteSpace"] == ("pre-line" if key in ("nest", "uk") else "normal") and item["transform"] == "none"
+        assert item["whiteSpace"] == ("pre-line" if key in ("nest", "uk", "wide") else "normal") and item["transform"] == "none"
         assert item["translationY"] >= item["originalBottom"]
     assert data["plain"]["unsynced"]
     print(f"{width}px: verified")

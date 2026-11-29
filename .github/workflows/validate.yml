@@ -30,6 +30,9 @@ jobs:
       - run: CHROME=/usr/bin/google-chrome python tests/global_offset_check.py
       - run: CHROME=/usr/bin/google-chrome python tests/layout_browser_check.py
       - run: CHROME=/usr/bin/google-chrome python tests/theme_fit_check.py
+      - run: CHROME=/usr/bin/google-chrome python tests/balanced_wrap_check.py
+      - run: CHROME=/usr/bin/google-chrome python tests/status_states_check.py
+      - run: CHROME=/usr/bin/google-chrome python tests/track_transition_check.py
 
   parent-flow:
     runs-on: ubuntu-latest

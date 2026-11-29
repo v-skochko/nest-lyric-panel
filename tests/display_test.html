@@ -37,7 +37,7 @@ results.youtubePlayer=card.player;results.youtubeTimeline=card.timelinePlayer;re
 card.shadowRoot.querySelector('[data-command="volume_up"]').click();
 card.shadowRoot.querySelector('[data-command="media_play_pause"]').click();
 card.shadowRoot.querySelector('[data-command="media_next_track"]').click();
-h.states['media_player.b_speaker'].attributes.volume_level=.2;card.hass=h;h.states['media_player.b_speaker'].attributes.volume_level=.7;card.hass=h;results.volumeBubbles=card.shadowRoot.querySelectorAll('.volume-dot.on').length;results.volumeVisible=!card.shadowRoot.querySelector('.volume-indicator').hidden;const bar=card.shadowRoot.querySelector('.progress-track');bar.click();bar.dispatchEvent(new Event('change'));
+h.states['media_player.b_speaker'].attributes.volume_level=.2;card.hass=h;h.states['media_player.b_speaker'].attributes.volume_level=.7;card.hass=h;results.volumeValue=card.shadowRoot.querySelector('.volume-value').textContent;results.volumeVisible=!card.shadowRoot.querySelector('.volume-indicator').hidden;const bar=card.shadowRoot.querySelector('.progress-track');bar.click();bar.dispatchEvent(new Event('change'));
 const buttons=[...card.shadowRoot.querySelectorAll('.controls button')];
 const controls=card.shadowRoot.querySelector('.controls').getBoundingClientRect(),first=buttons[0].getBoundingClientRect(),last=buttons[4].getBoundingClientRect();
 results.buttonOrder=buttons.map(b=>b.dataset.command);
@@ -57,6 +57,11 @@ h.states['media_player.b_cast']={state:'idle',attributes:{}};h.states['sensor.ma
 results.calls=calls;results.width=innerWidth;results.displayWidth=card.getBoundingClientRect().width;
 const zoned=document.createElement('nest-lyric-display');document.body.append(zoned);zoned.setConfig({zone_entity:'sensor.cast_zone'});zoned.hass={...h,states:{...h.states,'sensor.cast_zone':{state:'showing',attributes:{active_player:'media_player.a_ma'}}}};results.zonePlayer=zoned.player;
 const ytZone=document.createElement('nest-lyric-display');document.body.append(ytZone);ytZone.setConfig({zone_entity:'sensor.yt_zone'});ytZone.hass={...h,states:{...h.states,'sensor.yt_zone':{state:'showing',attributes:{active_player:'media_player.b_cast',control_player:'media_player.b_speaker'}},'media_player.b_cast':{state:'playing',attributes:{...attrs('Artist','Track'),app_name:'YouTube Music'}}}};results.zoneYoutubeControl=ytZone.player;results.zoneYoutubeTimeline=ytZone.timelinePlayer;
+h.states['sensor.main_zone'].attributes.active_player='';card.hass=h;results.noPlayerCleared=card.shadowRoot.querySelector('.name-box.song .name-text').textContent===''&&card.shadowRoot.querySelector('.art').style.visibility==='hidden'&&card.shadowRoot.querySelector('.progress').style.display==='none'&&[...card.shadowRoot.querySelectorAll('.controls button')].every(button=>button.disabled);
 const single=document.createElement('nest-lyric-display');document.body.append(single);single.setConfig({entity:'media_player.a_ma'});single.hass=h;results.singlePlayer=single.player;
+const cover=document.createElement('nest-lyric-display');document.body.append(cover);cover.setConfig({entity:'media_player.cover'});
+const ch={...h,states:{...h.states,'media_player.cover':{state:'playing',attributes:{...attrs('Artist','First'),media_album_name:'Album A',entity_picture:'/a.jpg'}}}};cover.hass=ch;
+ch.states['media_player.cover']={state:'playing',attributes:{...attrs('Artist','Second'),media_album_name:'Album B',entity_picture:'/a.jpg'}};cover.hass=ch;results.staleCoverHidden=cover.shadowRoot.querySelector('.art').style.visibility==='hidden';
+ch.states['media_player.cover'].attributes.entity_picture='/b.jpg';cover.hass=ch;results.newCoverVisible=cover.shadowRoot.querySelector('.art').style.visibility==='visible';
 document.querySelector('#result').textContent=JSON.stringify(results);
 </script>

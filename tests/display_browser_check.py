@@ -23,6 +23,7 @@ for width in (600, 768, 1024, 1400):
     assert result["youtubeTimeline"] == result["youtubeLyricEntity"] == "media_player.b_cast"
     assert result["youtubeElapsed"] == "0:40" and result["pausedElapsed"] == "0:45"
     assert result["pausedTimeline"] == "media_player.b_cast" and result["backToMusic"] == "media_player.b_ma"
+    assert result["noPlayerCleared"] and result["staleCoverHidden"] and result["newCoverVisible"], result
     assert result["singlePlayer"] == "media_player.a_ma" and result["zonePlayer"] == "media_player.a_ma"
     assert [(c["service"], c["data"]["entity_id"]) for c in result["calls"]] == [
         ("media_next_track", "media_player.a_ma"),
@@ -30,7 +31,7 @@ for width in (600, 768, 1024, 1400):
         ("media_play_pause", "media_player.b_speaker"),
         ("media_next_track", "media_player.b_speaker"),
     ]
-    assert result["volumeVisible"] and result["volumeBubbles"] == 7
+    assert result["volumeVisible"] and result["volumeValue"] == "70"
     assert result["buttonOrder"] == ["volume_down", "media_previous_track", "media_play_pause", "media_next_track", "volume_up"]
     assert result["centerDelta"] < 1 and result["playWidth"] > result["otherWidth"]
     assert result["playColor"] == "rgb(29, 185, 84)" and result["volumeColors"] == ["rgb(211, 227, 253)"] * 2

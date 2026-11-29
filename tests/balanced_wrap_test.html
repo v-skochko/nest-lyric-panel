@@ -1,0 +1,9 @@
+<!doctype html><meta charset="utf-8"><pre id="result">waiting</pre>
+<script type="module">
+import '../custom_components/nest_lyric_panel/frontend/nest-lyric-panel.js';
+const p=document.createElement('nest-lyric-panel-card');document.body.append(p);p.style.width='520px';p.setConfig({entity:'media_player.x',display_mode:'compact'});
+const words='alpha bravo charlie delta echo';const rows=p.wrapCompact(words).split('\n');
+const long=p.wrapCompact('supercalifragilisticexpialidocious ok').split('\n');
+p.config.display_mode='wide';const wide=p.wrapCompact('one two three four five six seven eight nine ten eleven twelve').split('\n');
+document.querySelector('#result').textContent=JSON.stringify({rows,long,wide});
+</script>

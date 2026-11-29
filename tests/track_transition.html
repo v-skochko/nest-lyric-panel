@@ -1,0 +1,14 @@
+<!doctype html><meta charset="utf-8"><nest-lyric-panel-card></nest-lyric-panel-card><pre id="result">waiting</pre>
+<script type="module">
+import '../custom_components/nest_lyric_panel/frontend/nest-lyric-panel.js';
+const card=document.querySelector('nest-lyric-panel-card');
+const pending={};let lookups=0;
+const h={language:'en',states:{'media_player.test':{state:'playing',attributes:{media_title:'First',media_artist:'Artist',media_duration:100,media_position:1}}},callWS:msg=>msg.type.endsWith('/lookup')?(lookups++,new Promise(resolve=>pending[msg.title]=resolve)):Promise.resolve(msg.type.endsWith('/mode')?2:{})};
+card.setConfig({entity:'media_player.test',display_mode:'compact'});card.hass=h;
+h.states['media_player.test']={state:'playing',attributes:{media_title:'Second',media_artist:'Artist',media_duration:100,media_position:1}};card.hass=h;
+h.states['media_player.test'].attributes.media_album_name='Album arrives later';card.hass=h;const albumDidNotRestart=lookups===2;
+const searching=card.shadowRoot.querySelector('.status')?.textContent.includes('Searching');
+pending.Second({status:'found',syncedLyrics:'[00:00.00]Second lyrics',duration:100});await new Promise(r=>setTimeout(r,30));
+pending.First({status:'found',syncedLyrics:'[00:00.00]Stale lyrics',duration:100});await new Promise(r=>setTimeout(r,30));
+document.querySelector('#result').textContent=JSON.stringify({searching,albumDidNotRestart,text:card.shadowRoot.textContent.includes('Second lyrics'),stale:card.shadowRoot.textContent.includes('Stale lyrics')});
+</script>

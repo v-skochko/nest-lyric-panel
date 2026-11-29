@@ -23,9 +23,10 @@ class Response:
     async def json(self, **kwargs): return {"translatedText": ["uk:" + line for line in self.lines]}
 
 class Session:
-    def __init__(self): self.calls = []
+    def __init__(self): self.calls = []; self.payloads = []
     def post(self, url, *, json, **kwargs):
         self.calls.append(list(json["q"]))
+        self.payloads.append(dict(json))
         return Response(json["q"])
 
 class Connection:
@@ -47,6 +48,7 @@ class CacheTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await request(["one", "two"]), ["uk:one", "uk:two"])
         await asyncio.gather(request(["three"]), request(["three"]))
         self.assertEqual(session.calls, [["one"], ["two"], ["three"]])
+        self.assertNotIn("target", session.payloads[0])
         shared["settings"]["cache_minutes"] = 0
         await request(["one"])
         self.assertEqual(session.calls[-1], ["one"])
