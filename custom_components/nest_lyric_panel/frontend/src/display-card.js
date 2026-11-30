@@ -5,6 +5,7 @@
  * is shown, which one takes commands, and what the lyrics are is decided on
  * the server; the card only adds timing and motion.
  */
+import { CANVAS_UNITS, HISTORY, drawCover, forgetWaiting, loadTextures } from './cover.js';
 import { noteText, translator } from './i18n.js';
 import { LYRICS_CSS, LyricsView } from './lyrics-view.js';
 import { PanelModel } from './model.js';
@@ -16,6 +17,7 @@ import { VERSION } from './version.js';
 import { VolumeController } from './volume.js';
 
 const LAYOUTS = ['column', 'compact', 'wide'];
+const COVERS = ['stack', 'plain', 'sleeve'];
 const HEIGHT = /^(?:[1-9][0-9]{0,3})(?:px|%|vh)$/;
 const SEARCH_DELAY_MS = 600;
 const VOLUME_VISIBLE_MS = 2200;
@@ -30,6 +32,7 @@ class ImageLoader {
   constructor(onSettled) {
     this.onSettled = onSettled;
     this.states = new Map();
+    this.images = new Map();
   }
 
   load(url) {
@@ -43,7 +46,12 @@ class ImageLoader {
     image.onload = () => settle('ready');
     image.onerror = () => settle('error');
     image.src = url;
-    if (this.states.size > 40) this.states.delete(this.states.keys().next().value);
+    this.images.set(url, image);
+    if (this.states.size > 40) {
+      const oldest = this.states.keys().next().value;
+      this.states.delete(oldest);
+      this.images.delete(oldest);
+    }
   }
 
   settled(url) {
@@ -53,6 +61,11 @@ class ImageLoader {
 
   usable(url) {
     return this.states.get(url) === 'ready';
+  }
+
+  /** The loaded picture, or null. */
+  image(url) {
+    return this.usable(url) ? this.images.get(url) : null;
   }
 }
 
@@ -79,6 +92,11 @@ export class NestLyricDisplay extends HTMLElement {
       },
       { name: 'show_mode', default: true, selector: { boolean: {} } },
     ];
+    const covers = [
+      { value: 'stack', label: text('Стопка', 'Stack') },
+      { value: 'plain', label: text('Проста', 'Plain') },
+      { value: 'sleeve', label: text('Чистий конверт', 'Clean sleeve') },
+    ];
     const layouts = [
       { value: 'column', label: text('Колонка', 'Column') },
       { value: 'compact', label: text('Компактний', 'Compact') },
@@ -90,6 +108,7 @@ export class NestLyricDisplay extends HTMLElement {
       display_mode: text('Режим розміщення', 'Display layout'),
       theme: text('Тема', 'Theme'),
       card_height: text('Висота в режимі колонки', 'Column height'),
+      cover_style: text('Стиль обкладинки', 'Cover style'),
       language: text('Мова інтерфейсу', 'Interface language'),
       show_mode: text('Показувати проблеми синхронізації', 'Show synchronisation problems'),
     };
@@ -117,7 +136,8 @@ export class NestLyricDisplay extends HTMLElement {
           ],
         },
         { name: 'card_height', selector: { text: {} } },
-        ...(lyricsOnly ? lyricFields : [{ type: 'expandable', name: 'lyrics', title: text('Лірика', 'Lyrics'), schema: lyricFields }]),
+        ...(lyricsOnly ? [] : [{ name: 'cover_style', default: 'stack', selector: { select: { mode: 'dropdown', options: covers } } }]),
+        ...lyricFields,
       ],
       computeLabel: (schema) => labels[schema.name],
       computeHelper: (schema) => helpers[schema.name],
@@ -141,6 +161,8 @@ export class NestLyricDisplay extends HTMLElement {
     this._shownAt = 0;
     this._artUrl = null;
     this._history = []; // covers of the previous tracks, the latest first
+    this._duration = null; // {key, seconds}: a paused player may stop reporting it
+    this._redraw = () => this._drawCover();
     this._unit = 1;
     this._names = '';
     this._frame = 0;
@@ -177,12 +199,14 @@ export class NestLyricDisplay extends HTMLElement {
     if (!config || (!config.entity && !(config.zone_entity && !lyricsOnly))) {
       throw new Error(lyricsOnly ? 'Media player entity is required' : 'Configure a media player or Cast zone');
     }
-    const lyrics = lyricsOnly ? config : config.lyrics || {};
+    // Lyric options live on the top level; cards saved before 0.13 keep them under "lyrics".
+    const lyrics = { ...(lyricsOnly ? {} : config.lyrics), ...config };
     const mode = LAYOUTS.includes(config.display_mode) ? config.display_mode : lyricsOnly ? 'column' : 'auto';
     this._config = {
       target: (!lyricsOnly && config.zone_entity) || config.entity,
       mode,
       theme: config.theme === 'dark' ? 'dark' : 'light',
+      cover: COVERS.includes(config.cover_style) ? config.cover_style : 'stack',
       height: HEIGHT.test(String(config.card_height || '')) ? config.card_height : '320px',
       language: lyrics.language || '',
       showProblems: lyrics.show_mode !== false,
@@ -230,6 +254,7 @@ export class NestLyricDisplay extends HTMLElement {
     window.removeEventListener('error', this._onError);
     window.removeEventListener('unhandledrejection', this._onError);
     this._client.stop();
+    forgetWaiting(this._redraw);
     for (const timer of [this._timer, this._wakeTimer, this._volumeTimer, this._volumeHideTimer, this._volumeSettleTimer]) clearTimeout(timer);
     if (this._frame) cancelAnimationFrame(this._frame);
     if (this._resizeFrame) cancelAnimationFrame(this._resizeFrame);
@@ -254,15 +279,26 @@ export class NestLyricDisplay extends HTMLElement {
     this._stage.dataset.theme = this._config.theme;
     this._stage.classList.toggle('lyrics-only', this.constructor.lyricsOnly);
     this._nowPlaying = root.querySelector('.now-playing');
-    this._art = root.querySelector('.art');
-    this._backs = ['.b1', '.b2', '.b3'].map((selector) => root.querySelector(selector));
+    this._stage.dataset.cover = this._config.cover;
+    this._artBox = root.querySelector('.art-box');
+    this._art = null;
+    this._canvas = null;
+    if (this._config.cover === 'plain') {
+      this._art = this._artBox.appendChild(document.createElement('img'));
+      this._art.className = 'art';
+      this._art.alt = '';
+      this._art.hidden = true;
+    } else if (!this.constructor.lyricsOnly) {
+      this._canvas = this._artBox.appendChild(document.createElement('canvas'));
+      this._canvas.className = 'cover';
+      loadTextures(this._redraw);
+    }
     this._view = new LyricsView(root.querySelector('.lyrics-body'), { t: this._t, onSeek: (seconds) => this._seek(seconds) });
     for (const button of root.querySelectorAll('.controls button')) button.addEventListener('click', () => this._pressed(button));
     this._layout = null;
     this._shown = undefined;
     this._artUrl = null;
     this._names = '';
-    this._renderStack();
     this._relabel();
     this._scheduleResize();
     this._invalidate();
@@ -273,7 +309,7 @@ export class NestLyricDisplay extends HTMLElement {
     if (!this._stage) return;
     const t = this._t;
     this._view.setTranslator(t);
-    this._art.alt = t('cover');
+    this._artBox.setAttribute('aria-label', t('cover'));
     root.querySelector('.progress-track').setAttribute('aria-label', t('progress'));
     const labels = { volume_down: 'volume_down', volume_up: 'volume_up', media_previous_track: 'previous', media_next_track: 'next' };
     for (const button of root.querySelectorAll('.controls button')) {
@@ -310,6 +346,8 @@ export class NestLyricDisplay extends HTMLElement {
       // The left section is drawn for 348 x 600 and grows with the screen as a whole.
       this._unit = Math.max(0.5, Math.min(stage.querySelector('.side').clientWidth / 348, height / 600));
       stage.style.setProperty('--u', this._unit.toFixed(3));
+      stage.style.setProperty('--h', `${height}px`);
+      this._drawCover();
       this.style.background = this._config.theme === 'dark' ? '#000' : '#fff';
     } else {
       stage.style.height = this._config.height;
@@ -454,24 +492,21 @@ export class NestLyricDisplay extends HTMLElement {
     const signature = JSON.stringify([title, artist, album]);
     if (signature === this._names) return;
     this._names = signature;
-    for (const [selector, value] of [['.name-box.song', title], ['.name-box.performer', artist]]) {
-      const box = this.shadowRoot.querySelector(selector);
-      box.hidden = !value;
-      box.querySelector('.name-text').textContent = value;
-    }
-    const line = this.shadowRoot.querySelector('.album');
-    line.hidden = !album;
-    line.textContent = album;
+    this.shadowRoot.querySelector('.name-box.song .name-text').textContent = title;
+    this.shadowRoot.querySelector('.name-box.performer .name-text').textContent = artist;
+    this.shadowRoot.querySelector('.album').textContent = album;
     this._fitNames();
   }
 
+  /** The largest size at which each name fits its part; the performer is never larger than the title. */
   _fitNames() {
     if (!this._stage || this._layout === 'column') return;
+    let limit = Math.round(96 * this._unit);
     for (const box of this.shadowRoot.querySelectorAll('.name-box')) {
-      if (box.hidden || box.clientWidth < 1 || box.clientHeight < 1) continue;
+      if (box.clientWidth < 1 || box.clientHeight < 1) continue;
       const label = box.querySelector('.name-text');
       let low = 10;
-      let high = Math.round(96 * this._unit);
+      let high = Math.max(10, limit);
       let best = 10;
       while (low <= high) {
         const size = (low + high) >> 1;
@@ -484,6 +519,7 @@ export class NestLyricDisplay extends HTMLElement {
         }
       }
       label.style.fontSize = `${best}px`;
+      if (label.textContent) limit = Math.floor(best * 0.8);
     }
   }
 
@@ -507,20 +543,30 @@ export class NestLyricDisplay extends HTMLElement {
     if (previous && previous !== this._history[0]) {
       this._history.unshift(previous);
       this._history.length = Math.min(this._history.length, 3);
-      this._renderStack();
     }
     this._artUrl = url;
-    this._art.hidden = !url;
-    if (url) this._art.src = url;
-    else this._art.removeAttribute('src');
+    if (this._art) {
+      this._art.hidden = !url;
+      if (url) this._art.src = url;
+      else this._art.removeAttribute('src');
+    }
+    this._drawCover();
   }
 
-  /** The sleeves behind the cover: previous covers, or plain sleeves while there are none. */
-  _renderStack() {
-    this._backs.forEach((sleeve, index) => {
-      const url = this._history[index];
-      if (url) sleeve.style.setProperty('--cover', `url("${url.replace(/["\\\n]/g, encodeURIComponent)}")`);
-      else sleeve.style.removeProperty('--cover');
+  /** Draw the sleeves at the real pixels of the screen. Cheap to call: it happens on changes only. */
+  _drawCover() {
+    const canvas = this._canvas;
+    if (!canvas || this._layout === 'column' || !this._layout) return;
+    const pixels = Math.round(CANVAS_UNITS * this._unit * (window.devicePixelRatio || 1));
+    if (canvas.width !== pixels) {
+      canvas.width = pixels;
+      canvas.height = pixels;
+    }
+    drawCover(canvas, {
+      style: this._config.cover,
+      theme: this._config.theme,
+      cover: this._images.image(this._artUrl),
+      history: this._history.slice(0, HISTORY[this._config.cover]).map((url) => this._images.image(url)),
     });
   }
 
@@ -613,22 +659,21 @@ export class NestLyricDisplay extends HTMLElement {
     this._timer = setTimeout(() => this._tick(), Math.max(30, Math.min(1000, wait + 15)));
   }
 
+  /** The bar keeps its place in every state; times appear only when a track has a length. */
   _renderProgress(session, position) {
     const box = this.shadowRoot.querySelector('.progress');
-    const duration = session ? session.duration : null;
-    if (!duration || duration <= 0) {
-      box.style.display = 'none';
-      return;
-    }
-    box.style.display = '';
+    const key = this._shown ? this._shown.key : null;
+    let duration = key && session ? session.duration : null;
+    if (duration > 0) this._duration = { key, seconds: duration };
+    else if (key && this._duration && this._duration.key === key) duration = this._duration.seconds;
     const track = box.querySelector('.progress-track');
-    const known = position !== null;
+    const known = duration > 0 && position !== null;
     const percentage = known ? (Math.min(position, duration) / duration) * 100 : 0;
     track.style.setProperty('--progress', `${percentage}%`);
     if (known) track.setAttribute('aria-valuenow', String(Math.round(percentage)));
     else track.removeAttribute('aria-valuenow');
-    box.querySelector('.elapsed').textContent = known ? formatTime(position) : '—:—';
-    box.querySelector('.duration').textContent = formatTime(duration);
+    box.querySelector('.elapsed').textContent = duration > 0 ? (known ? formatTime(position) : '—:—') : '';
+    box.querySelector('.duration').textContent = duration > 0 ? formatTime(duration) : '';
   }
 
   // -- actions ------------------------------------------------------------
@@ -669,11 +714,15 @@ export class NestLyricDisplay extends HTMLElement {
     if (!box) return;
     box.querySelector('.volume-sign').textContent = sign;
     const value = box.querySelector('.volume-value');
-    value.textContent = percent === null || percent === undefined ? '—' : String(percent);
-    value.style.setProperty('--volume-shift', sign === '+' ? '8px' : '-8px');
-    value.classList.remove('changed');
-    void value.offsetWidth;
-    value.classList.add('changed');
+    const text = percent === null || percent === undefined ? '—' : String(percent);
+    if (text !== value.textContent || box.hidden) {
+      value.textContent = text;
+      // Louder: the number comes up from below. Quieter: it comes down from above.
+      value.style.setProperty('--volume-shift', sign === '+' ? '1em' : '-1em');
+      value.classList.remove('changed');
+      void value.offsetWidth;
+      value.classList.add('changed');
+    }
     box.hidden = false;
     clearTimeout(this._volumeTimer);
     clearTimeout(this._volumeHideTimer);

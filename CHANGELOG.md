@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.13.0
+
+### What is new
+
+- **Three cover styles**, chosen in the card editor: **Stack** (default), **Plain** and **Clean sleeve**. The stack has its worn paper back: grain, scuffed edges and the ring a record leaves. Plain is the picture alone, flush with the top and left of the screen. The clean sleeve shows the edge of a record and the edges of the two covers before it.
+- **Show or remove the panel by hand.** Every zone has two buttons, **Show on the display** and **Remove from the display**, and a switch **Show on the display automatically**. With the switch off, music does not show the panel until the button is pressed. A removed panel stays away until playback starts anew; the screen watchdog leaves it alone.
+- **Zone settings in order.** Names start with their group, so the device page lists them as Display, Panel, Player and Startup. Entity IDs are unchanged.
+
+### What changed
+
+- **Nothing jumps on the player side.** The progress bar is always there, with times only when the track has a length; a paused player that stops reporting the length keeps it. The album line always keeps its place. Title and performer have fixed parts of the space and stay close to each other, and the performer is never larger than the title.
+- **Black theme:** the player side is a shade lighter than the lyrics side, as it already is in the light theme.
+- **Volume indicator:** a louder number rolls in from below, a quieter one from above.
+- **Card editor:** the lyric options are on the top level, no expander. Cards that keep them under `lyrics:` still work.
+- Sleeves are drawn on one canvas at the real pixels of the screen, and only when a cover changes.
+
 ## 0.12.0
 
 A new look for the player side of a Nest Hub or TV screen. Only the card changes; settings, zones and the lyrics-only column card stay as they are.

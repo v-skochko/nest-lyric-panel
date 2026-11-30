@@ -47,22 +47,22 @@
     },
     "select": {
       "primary_player": {
-        "name": "Основний плеєр"
+        "name": "Плеєр 1: основний"
       },
       "display": {
         "name": "Екран"
       },
       "dashboard_path": {
-        "name": "Дашборд"
+        "name": "Панель: дашборд"
       },
       "view_path": {
-        "name": "Сторінка"
+        "name": "Панель: сторінка"
       },
       "additional_player": {
-        "name": "Додатковий плеєр {number}"
+        "name": "Плеєр {order}: додатковий"
       },
       "control_player": {
-        "name": "Плеєр для керування YouTube"
+        "name": "Плеєр: керування YouTube"
       }
     },
     "sensor": {
@@ -93,7 +93,9 @@
               "mute_unconfirmed": "Не вдалося підтвердити вимкнення звуку",
               "cast_not_confirmed": "Екран не підтвердив запуск панелі",
               "restarting_screen": "Повторний показ панелі",
-              "screen_not_reporting": "Екран не звітує"
+              "screen_not_reporting": "Екран не звітує",
+              "auto_show_off": "Автопоказ вимкнено",
+              "dismissed": "Прибрано вручну"
             }
           },
           "screen": {
@@ -112,10 +114,21 @@
     },
     "switch": {
       "mute_before_cast": {
-        "name": "Вимикати звук екрана під час запуску"
+        "name": "Поведінка: вимикати звук екрана під час запуску"
       },
       "screen_watchdog": {
-        "name": "Перезапускати екран, коли він не відповідає"
+        "name": "Поведінка: перезапускати екран, коли він не відповідає"
+      },
+      "auto_cast": {
+        "name": "Автоматичний показ на екрані"
+      }
+    },
+    "button": {
+      "show_panel": {
+        "name": "Показати на екрані"
+      },
+      "hide_panel": {
+        "name": "Прибрати з екрана"
       }
     }
   },

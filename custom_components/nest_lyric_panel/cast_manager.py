@@ -121,6 +121,25 @@ class CastZone:
         await self.evaluate()
         self.notify()
 
+    @property
+    def auto(self) -> bool:
+        """Whether music shows the panel without being asked."""
+        return bool(self.config.get("auto_cast", True))
+
+    async def show(self) -> None:
+        """Show the panel now, whatever the automatic setting says."""
+        self.policy.show(time.monotonic())
+        await self.evaluate()
+        self.notify()
+
+    async def hide(self) -> None:
+        """Put the panel away until playback starts anew."""
+        self.policy.hide()
+        await self.evaluate()
+        if self.status == "close":
+            await self.evaluate()  # closed: say why the display is empty now
+        self.notify()
+
     def owned(self, state: Any) -> bool:
         if not state or state.state != "playing" or state.attributes.get("app_id") != APP_ID:
             return False
@@ -148,7 +167,9 @@ class CastZone:
 
     def _screen_needs_restart(self, now: float) -> bool:
         """Whether the panel is "showing" according to Cast while its card stays silent."""
-        if not self.config.get("screen_watchdog", True) or self.hub is None or self.target is None or not self.policy.playing:
+        if not self.config.get("screen_watchdog", True) or self.hub is None or self.target is None:
+            return False
+        if not self.policy.playing or not self.policy.wants(now, self.auto):
             return False
         silence = self.hub.screen_silence(self.target)
         since_shown = now - max(self.last_cast_at, self.showing_since or now)
@@ -181,10 +202,14 @@ class CastZone:
             state = self.hass.states.get(self.display)
             now = time.monotonic()
             available = bool(state and state.state not in ("unknown", "unavailable"))
-            decision = self.policy.decision(now, self.owned(state), available)
+            decision = self.policy.decision(now, self.owned(state), available, self.auto)
             previous_reason = self.reason
             self.status = decision
             self.reason = _REASONS.get(decision, decision)
+            if decision == "idle" and self.policy.dismissed:
+                self.reason = "dismissed"
+            elif decision == "idle" and not self.auto:
+                self.reason = "auto_show_off"
             if decision == "waiting_retry" and previous_reason in _STICKY_FAILURES:
                 self.reason = previous_reason
             if decision == "showing":
@@ -239,7 +264,7 @@ class CastZone:
                     else:
                         self.status, self.reason = "error", "mute_unconfirmed"
                         return
-            if not self.config.get("enabled", True) or not self.policy.playing:
+            if not self.config.get("enabled", True) or not self.policy.wants(time.monotonic(), self.auto):
                 return
             if relaunch and self.owned(self.hass.states.get(self.display)):
                 await self.hass.services.async_call("media_player", "turn_off", {"entity_id": self.display}, blocking=True)

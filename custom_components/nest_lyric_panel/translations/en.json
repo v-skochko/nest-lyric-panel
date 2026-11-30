@@ -47,22 +47,22 @@
     },
     "select": {
       "primary_player": {
-        "name": "Primary player"
+        "name": "Player 1: primary"
       },
       "display": {
-        "name": "Screen"
+        "name": "Display"
       },
       "dashboard_path": {
-        "name": "Dashboard"
+        "name": "Panel: dashboard"
       },
       "view_path": {
-        "name": "View"
+        "name": "Panel: view"
       },
       "additional_player": {
-        "name": "Additional player {number}"
+        "name": "Player {order}: additional"
       },
       "control_player": {
-        "name": "YouTube control player"
+        "name": "Player: YouTube control"
       }
     },
     "sensor": {
@@ -93,7 +93,9 @@
               "mute_unconfirmed": "Could not confirm mute",
               "cast_not_confirmed": "Display did not confirm the panel",
               "restarting_screen": "Showing the panel again",
-              "screen_not_reporting": "The screen is not reporting"
+              "screen_not_reporting": "The screen is not reporting",
+              "auto_show_off": "Automatic showing is off",
+              "dismissed": "Removed by hand"
             }
           },
           "screen": {
@@ -112,10 +114,21 @@
     },
     "switch": {
       "mute_before_cast": {
-        "name": "Mute screen before casting"
+        "name": "Startup: mute the display while starting"
       },
       "screen_watchdog": {
-        "name": "Restart screen when it stops responding"
+        "name": "Startup: restart the display when it stops responding"
+      },
+      "auto_cast": {
+        "name": "Show on the display automatically"
+      }
+    },
+    "button": {
+      "show_panel": {
+        "name": "Show on the display"
+      },
+      "hide_panel": {
+        "name": "Remove from the display"
       }
     }
   },

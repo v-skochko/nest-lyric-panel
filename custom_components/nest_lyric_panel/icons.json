@@ -15,6 +15,9 @@
       },
       "additional_player": {
         "default": "mdi:speaker"
+      },
+      "control_player": {
+        "default": "mdi:youtube"
       }
     },
     "switch": {
@@ -23,6 +26,17 @@
       },
       "mute_before_cast": {
         "default": "mdi:volume-mute"
+      },
+      "auto_cast": {
+        "default": "mdi:cast-connected"
+      }
+    },
+    "button": {
+      "show_panel": {
+        "default": "mdi:cast"
+      },
+      "hide_panel": {
+        "default": "mdi:cast-off"
       }
     }
   }
