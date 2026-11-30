@@ -9,7 +9,7 @@ DOMAIN = "nest_lyric_panel"
 # The manifest is the single place where the version is written.
 VERSION: str = json.loads((Path(__file__).parent / "manifest.json").read_text(encoding="utf-8"))["version"]
 
-PLATFORMS = ["number", "sensor", "select", "switch"]
+PLATFORMS = ["button", "number", "sensor", "select", "switch"]
 
 EVENT_SETTINGS_CHANGED = "nest_lyric_panel_settings_changed"
 

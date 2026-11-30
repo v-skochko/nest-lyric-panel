@@ -26,11 +26,14 @@ The display card (`custom:nest-lyric-display`) shows cover, controls and lyrics.
 | `display_mode` | `auto` | `auto`, `column`, `compact`, or `wide`. The lyrics-only card is always a column. |
 | `theme` | `light` | Set to `dark` for a black background; independent of the Home Assistant theme. |
 | `card_height` | `320px` | Height in column layout, in `px`, `%`, or `vh`. |
-| `lyrics.language` | HA interface language | `en` or `uk`; other languages fall back to English. |
-| `lyrics.show_mode` | true | Show a small note when lyrics cannot be synchronized or a source is unavailable. |
-| `lyrics.sync_offset` | 0 | Legacy. Used only until a shared synchronization offset is saved. |
+| `cover_style` | `stack` | `stack` (the cover on the covers played before it), `plain` (the picture alone, flush with the screen) or `sleeve` (a clean sleeve with the edge of a record). Display card only. |
+| `language` | HA interface language | `en` or `uk`; other languages fall back to English. |
+| `show_mode` | true | Show a small note when lyrics cannot be synchronized or a source is unavailable. |
+| `sync_offset` | 0 | Legacy. Used only until a shared synchronization offset is saved. |
 
-On the lyrics-only card the three `lyrics.*` options are written at the top level.
+Cards saved before 0.13 keep the last three options under `lyrics:`; they are still read from there.
+
+The `stack` and `sleeve` covers are drawn on one canvas at the real pixels of the screen (`frontend/src/cover.js`), and only when a cover, the history or the size changes.
 
 In `auto`, the card follows the width of its container rather than the viewport: below 600 CSS px it uses `column`, 600–1124 `compact`, and wider containers `wide`. `column` shows the lyrics alone as an ordinary card. In `compact` and `wide` the card fills the screen below the header: the player on the left, the lyrics on the right, separated by one line.
 

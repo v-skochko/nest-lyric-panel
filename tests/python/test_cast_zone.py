@@ -94,7 +94,7 @@ async def test_music_shows_the_panel_and_the_zone_follows_the_audible_session(ha
 
 
 async def test_the_panel_is_closed_some_time_after_the_music_stops_and_never_another_app(hass, hub, services, monkeypatch):
-    monkeypatch.setattr(cast_manager.CastPolicy, "decision", lambda self, now, active, available: "close" if not self.playing and active else ("showing" if active else "idle"))
+    monkeypatch.setattr(cast_manager.CastPolicy, "decision", lambda self, now, active, available, auto=True: "close" if not self.playing and active else ("showing" if active else "idle"))
     panel_showing(hass)
     zone = await started(hass, hub)
     await zone.evaluate()
@@ -104,6 +104,53 @@ async def test_the_panel_is_closed_some_time_after_the_music_stops_and_never_ano
     hass.states.async_set(SCREEN, "playing", {"app_id": "CC1AD845", "media_title": "A film"})
     await zone.evaluate()
     assert services == [], "somebody else's app is left alone"
+
+
+async def test_with_automatic_showing_off_only_the_button_shows_the_panel(hass, hub, services):
+    panel_showing(hass, False)
+    hass.states.async_set(MA, "playing", player_attributes("Song", "Band"))
+    zone = await started(hass, hub, auto_cast=False)
+    assert services == [] and (zone.status, zone.reason) == ("idle", "auto_show_off")
+
+    await zone.show()
+    assert services == [("show", SCREEN, "lovelace", "nest-hub")]
+    assert (zone.status, zone.reason) == ("showing", "panel_showing")
+    await zone.evaluate()
+    assert len(services) == 1, "a panel shown by hand is not cast again"
+
+
+async def test_a_panel_removed_by_hand_stays_away_until_playback_starts_anew(hass, hub, services, monkeypatch):
+    monkeypatch.setattr(cast_manager, "SCREEN_GRACE_SECONDS", 0)
+    monkeypatch.setattr(cast_manager, "SCREEN_SILENCE_SECONDS", 0)
+    panel_showing(hass, False)
+    hass.states.async_set(MA, "playing", player_attributes("Song", "Band"))
+    zone = await started(hass, hub)
+    assert zone.status == "showing"
+
+    services.clear()
+    await zone.hide()
+    assert services == [("turn_off", SCREEN)]
+    assert (zone.status, zone.reason) == ("idle", "dismissed")
+    for _ in range(3):
+        await zone.evaluate()
+    assert services == [("turn_off", SCREEN)], "neither the music nor the watchdog brings it back"
+
+    hass.states.async_set(MA, "paused", player_attributes("Song", "Band"))
+    await settle(0.05)
+    hass.states.async_set(MA, "playing", player_attributes("Next Song", "Band"))
+    await settle(0.1)
+    assert services[-1] == ("show", SCREEN, "lovelace", "nest-hub") and zone.status == "showing"
+
+
+async def test_the_button_shows_the_panel_without_music_for_a_while(hass, hub, services):
+    panel_showing(hass, False)
+    zone = await started(hass, hub)
+    assert services == []
+    await zone.show()
+    assert services == [("show", SCREEN, "lovelace", "nest-hub")] and zone.status == "showing"
+    zone.policy.stopped_at -= 1000  # as long as the panel stays after music stops
+    await zone.evaluate()
+    assert services[-1] == ("turn_off", SCREEN) and zone.policy.manual is False
 
 
 async def test_mute_before_cast_is_restored_and_an_unknown_mute_state_stops_the_cast(hass, hub, services):

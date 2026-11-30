@@ -15,8 +15,11 @@ const { hass, connection, calls } = createHass({ language: query.get('lang') || 
 const config = { entity: 'media_player.single', theme: query.get('theme') || 'dark' };
 const mode = query.has('mode') ? query.get('mode') : 'compact';
 if (mode) config.display_mode = mode;
+if (query.get('cover')) config.cover_style = query.get('cover');
 if (query.get('zone')) config.zone_entity = 'sensor.kitchen_cast_status';
-if (query.get('offset')) config.lyrics = { sync_offset: Number(query.get('offset')) };
+// "flat" writes lyric options the way the editor does since 0.13; without it, the older nested form.
+if (query.get('offset') && query.get('flat')) config.sync_offset = Number(query.get('offset'));
+else if (query.get('offset')) config.lyrics = { sync_offset: Number(query.get('offset')) };
 card.setConfig(config);
 if (query.get('report')) card._client.reportMs = Number(query.get('report'));
 card.hass = hass;
@@ -29,6 +32,17 @@ const lines = (texts, step = 4, start = 1) => texts.map((text, index) => ({ t: s
 window.t = {
   VERSION, card, connection, calls, cover, sleep, frame, lines,
   q: (selector) => root.querySelector(selector),
+  /** Colour of the cover canvas at a point given in the units of the 338 px cover box. */
+  pixel(x, y) {
+    const canvas = root.querySelector('.cover');
+    const scale = canvas.width / 398;
+    return Array.from(canvas.getContext('2d').getImageData(Math.round((x + 30) * scale), Math.round((y + 30) * scale), 1, 1).data);
+  },
+  /** Where the blocks of the left section are: [top, height] of each. */
+  blocks: () => Object.fromEntries(['.art-box', '.now-playing', '.album', '.progress', '.controls'].map((selector) => {
+    const box = root.querySelector(selector).getBoundingClientRect();
+    return [selector, [Math.round(box.top), Math.round(box.height)]];
+  })),
   all: (selector) => Array.from(root.querySelectorAll(selector)),
   push: (message) => connection.push(message),
   state: (overrides = {}) => connection.push(stateMessage(VERSION, overrides)),
@@ -36,23 +50,19 @@ window.t = {
   lyrics: (key, entries, extra = {}) => connection.push({ type: 'lyrics', key, status: 'found', synced: true, note: null, lines: entries, translation: { state: 'off', lines: [] }, ...extra }),
   /** What a person would see right now. */
   seen() {
-    const shownArt = root.querySelector('.art:not([hidden])');
     const sheets = Array.from(root.querySelectorAll('.sheet'));
     const sheet = sheets[sheets.length - 1] || null;
     const active = sheet ? sheet.querySelector('.line.active .original') : null;
     const status = sheet ? sheet.querySelector('.status') : null;
     const first = sheet ? sheet.querySelector('.line .original') : null;
-    const text = (selector) => {
-      const box = root.querySelector(selector);
-      return box && !box.hidden ? box.querySelector('.name-text').textContent : '';
-    };
+    const text = (selector) => root.querySelector(selector).textContent;
     return {
       title: text('.name-box.song'),
       artist: text('.name-box.performer'),
-      album: root.querySelector('.album').hidden ? '' : root.querySelector('.album').textContent,
+      album: text('.album'),
+      art: card._artUrl || null,
       // Covers behind the shown one, the nearest first; null is a plain sleeve.
-      stack: ['.b1', '.b2', '.b3'].map((selector) => (root.querySelector(selector).style.getPropertyValue('--cover').match(/^url\("(.*)"\)$/) || [])[1] || null),
-      art: shownArt ? shownArt.getAttribute('src') : null,
+      stack: [0, 1, 2].map((index) => card._history[index] || null),
       firstLine: first ? first.textContent : null,
       active: active ? active.textContent : null,
       status: status ? status.textContent : null,

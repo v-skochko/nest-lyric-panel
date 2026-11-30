@@ -76,7 +76,7 @@ test('previous covers pile up behind the current one, three at most and never tw
     await play(tracks.D, 'd');
     const fifth = await play(tracks.E, 'e');
     const urls = Object.fromEntries(Object.entries(tracks).map(([name, track]) => [name, track.artwork.url]));
-    return { first, second, sameAlbum, third, fifth, urls };
+    return { first, second, sameAlbum, third, fifth, urls, top: t.pixel(60, 60), behind: t.pixel(318, 60), outside: t.pixel(-20, 169) };
   })()`);
   const { urls } = result;
   assert.deepEqual(result.first.stack, [null, null, null], 'plain sleeves until there is a history');
@@ -84,6 +84,10 @@ test('previous covers pile up behind the current one, three at most and never tw
   assert.deepEqual([result.sameAlbum.art, result.sameAlbum.stack], [urls.B, [urls.A, null, null]]);
   assert.deepEqual(result.third.stack, [urls.B, urls.A, null]);
   assert.deepEqual([result.fifth.art, result.fifth.stack], [urls.E, [urls.D, urls.C, urls.B]], 'the oldest cover falls off');
+  const near = (pixel, colour) => colour.every((value, channel) => Math.abs(pixel[channel] - value) <= 45);
+  assert.ok(near(result.top, [170, 34, 170]), 'the cover is drawn on top: ' + result.top);
+  assert.ok(near(result.behind, [128, 128, 26]), 'the previous cover shows behind it, darker: ' + result.behind);
+  assert.equal(result.outside[3], 0, 'nothing is drawn outside the sleeves');
   await done(page);
 });
 
@@ -96,12 +100,13 @@ test('a track without a cover shows the empty sleeve; album and names change in 
     t.state({ track: { ...t.track('N'), album: '' }, session: { position: 0 } });
     await t.sleep(700);
     const bare = t.seen();
-    const moving = t.all('.sheet, .now-playing, .art, .sleeve').filter((node) => getComputedStyle(node).animationName !== 'none' || parseFloat(getComputedStyle(node).transitionDuration) > 0).length;
-    return { withCover, bare, moving, a: A.artwork.url, hidden: t.q('.art').hidden, src: t.q('.art').getAttribute('src') };
+    const moving = t.all('.sheet, .now-playing, .cover').filter((node) => getComputedStyle(node).animationName !== 'none' || parseFloat(getComputedStyle(node).transitionDuration) > 0).length;
+    return { withCover, bare, moving, a: A.artwork.url, window: t.pixel(169, 169), paper: t.pixel(60, 60) };
   })()`);
   assert.equal(result.withCover.album, 'Album A');
   assert.deepEqual([result.bare.title, result.bare.album, result.bare.art], ['Song N', '', null]);
-  assert.ok(result.hidden && result.src === null, 'the image is taken away so the sleeve shows');
+  assert.ok(result.window.slice(0, 3).every((value) => value > 100 && value < 190), 'the round window shows the record label: ' + result.window);
+  assert.ok(result.paper.slice(0, 3).every((value) => value < 90), 'the sleeve itself is plain dark paper: ' + result.paper);
   assert.deepEqual(result.bare.stack, [result.a, null, null], 'the cover that left went under the stack');
   assert.equal(result.moving, 0, 'nothing slides or fades when the track changes');
   await done(page);
@@ -208,6 +213,18 @@ test('the shared sync offset shifts the lyrics; the card option is only a fallba
   await done(page);
 });
 
+test('lyric options are read from the top level, where the editor writes them now', async () => {
+  const page = await open('offset=10&flat=1');
+  const active = await page.evaluate(`(async () => {
+    t.lyrics('a', [{ t: 1, x: 'one' }, { t: 3, x: 'two' }, { t: 13, x: 'three' }]);
+    t.state({ track: t.track('A'), session: { position: 3.5, state: 'paused', control_state: 'paused' }, settings: { sync_offset: null } });
+    await t.sleep(700);
+    return t.seen().active;
+  })()`);
+  assert.equal(active, 'three');
+  await done(page);
+});
+
 test('volume: the number changes on every press and the latest value is sent', async () => {
   const page = await open();
   const result = await page.evaluate(`(async () => {
@@ -215,7 +232,9 @@ test('volume: the number changes on every press and the latest value is sent', a
     await t.sleep(600);
     const plus = t.q('[data-command="volume_up"]');
     const shown = [];
+    const shift = () => [t.q('.volume-value').style.getPropertyValue('--volume-shift'), getComputedStyle(t.q('.volume-value')).animationName];
     for (let press = 0; press < 3; press++) { plus.click(); shown.push(t.seen().volume); }
+    const shifts = [shift()];
     await t.sleep(100);
     const sent = t.calls.filter((call) => call.service === 'volume_set').map((call) => [call.data.entity_id, call.data.volume_level]);
     // Home Assistant echoes the first request while the hold is on
@@ -224,19 +243,84 @@ test('volume: the number changes on every press and the latest value is sent', a
     const duringHold = t.seen().volume;
     t.q('[data-command="volume_down"]').click();
     const down = t.seen().volume;
+    shifts.push(shift());
     // a track change must not reset the indicator
     t.lyrics('b', t.lines(['x']));
     t.state({ track: t.track('B'), session: { volume_level: 0.30 } });
     await t.sleep(400);
-    return { shown, sent, duringHold, down, afterTrack: t.seen().volume, sign: t.q('.volume-sign').textContent };
+    return { shown, sent, duringHold, down, afterTrack: t.seen().volume, sign: t.q('.volume-sign').textContent, shifts };
   })()`);
   assert.deepEqual(result.shown, ['27', '30', '33'], 'each press shows immediately');
   assert.deepEqual(result.sent, [['media_player.control', 0.27], ['media_player.control', 0.33]]);
   assert.equal(result.duringHold, '33');
   assert.equal(result.down, '30');
   assert.equal(result.sign, '−');
+  assert.deepEqual(result.shifts, [['1em', 'nlpVolume'], ['-1em', 'nlpVolume']], 'louder rolls up from below, quieter comes down from above');
   assert.equal(result.afterTrack, '30', 'the indicator survives a track change');
   await done(page);
+});
+
+test('the left section keeps its shape: playing, paused without a length, no album, nothing playing', async () => {
+  const page = await open();
+  const result = await page.evaluate(`(async () => {
+    const A = t.track('A', { state: 'ready', url: t.cover('A', '#246') });
+    t.lyrics('a', t.lines(['alpha one']));
+    t.state({ track: A, session: { position: 20, duration: 200 } });
+    await t.sleep(800);
+    const playing = { blocks: t.blocks(), elapsed: t.q('.elapsed').textContent, duration: t.q('.duration').textContent, fill: t.q('.progress-fill').getBoundingClientRect().width };
+    // A paused player that no longer reports the length of its track.
+    t.state({ track: A, session: { position: 20, duration: null, state: 'paused', control_state: 'paused' } });
+    await t.sleep(300);
+    const paused = { blocks: t.blocks(), duration: t.q('.duration').textContent, fill: t.q('.progress-fill').getBoundingClientRect().width };
+    t.lyrics('b', t.lines(['bravo one']));
+    t.state({ track: { ...t.track('B'), title: 'A much longer title that needs two lines to fit', album: '' }, session: { position: 0, duration: null } });
+    await t.sleep(800);
+    const sizes = ['.song', '.performer'].map((part) => parseFloat(getComputedStyle(t.q(part + ' .name-text')).fontSize));
+    const gap = t.q('.performer .name-text').getBoundingClientRect().top - t.q('.song .name-text').getBoundingClientRect().bottom;
+    const bare = { blocks: t.blocks(), times: t.q('.elapsed').textContent + t.q('.duration').textContent };
+    t.push({ type: 'state', version: t.VERSION, now: Date.now() / 1000, session: null, track: null, next: null, settings: {} });
+    await t.sleep(500);
+    return { playing, paused, bare, sizes, gap, stopped: t.blocks() };
+  })()`);
+  assert.deepEqual([result.playing.elapsed, result.playing.duration], ['0:20', '3:20']);
+  assert.ok(result.playing.fill > 10);
+  assert.equal(result.paused.duration, '3:20', 'the length is remembered while the same track is shown');
+  assert.ok(Math.abs(result.paused.fill - result.playing.fill) < 2);
+  assert.equal(result.bare.times, '', 'a track without a length shows the bar alone');
+  for (const state of ['paused', 'bare']) assert.deepEqual(result[state].blocks, result.playing.blocks, state + ': nothing moved');
+  assert.deepEqual(result.stopped, result.playing.blocks, 'nothing moved when playback ended');
+  assert.ok(result.sizes[1] <= result.sizes[0] * 0.8 + 0.5, 'the performer is not larger than the title: ' + result.sizes);
+  assert.ok(result.gap >= 0 && result.gap <= 6, 'title and performer stay close: ' + result.gap);
+  await done(page);
+});
+
+test('cover styles: plain is the picture flush with the screen, the sleeve keeps two previous covers', async () => {
+  const plain = await open('cover=plain');
+  const flush = await plain.evaluate(`(async () => {
+    ${START}
+    const box = t.q('.art-box').getBoundingClientRect();
+    const side = t.q('.side').getBoundingClientRect();
+    const image = t.q('.art');
+    return { top: box.top, left: box.left, right: Math.round(side.right - box.right), square: Math.round(box.width - box.height), below: Math.round(t.q('.now-playing').getBoundingClientRect().top - box.bottom), src: image.getAttribute('src'), a: A.artwork.url, canvas: Boolean(t.q('.cover')), style: t.q('.stage').dataset.cover, blocks: t.blocks() };
+  })()`);
+  assert.deepEqual([flush.top, flush.left, flush.right, flush.square, flush.below], [0, 0, 8, 0, 8]);
+  assert.deepEqual([flush.src, flush.canvas, flush.style], [flush.a, false, 'plain']);
+  await done(plain);
+
+  const sleeve = await open('cover=sleeve');
+  const drawn = await sleeve.evaluate(`(async () => {
+    ${START}
+    t.lyrics('b', t.lines(['bravo one']));
+    t.state({ track: B, session: { position: 0 } });
+    await t.sleep(800);
+    return { style: t.q('.stage').dataset.cover, top: t.pixel(60, 60), rib: t.pixel(169, 327), image: Boolean(t.q('.art')), blocks: t.blocks() };
+  })()`);
+  const near = (pixel, colour) => colour.every((value, channel) => Math.abs(pixel[channel] - value) <= 45);
+  assert.deepEqual([drawn.style, drawn.image], ['sleeve', false]);
+  assert.ok(near(drawn.top, [170, 68, 34]), 'the cover: ' + drawn.top);
+  assert.ok(near(drawn.rib, [20, 41, 61]), 'the edge of the previous cover below it, darker: ' + drawn.rib);
+  for (const name of ['.album', '.progress', '.controls']) assert.deepEqual(drawn.blocks[name], flush.blocks[name], name + ' is in the same place in every style');
+  await done(sleeve);
 });
 
 test('buttons command the control player; a tap on a line seeks the source', async () => {
@@ -362,14 +446,14 @@ test('status texts, problems badge and the stopped state', async () => {
     const plain = { ...t.seen(), unsynced: Boolean(t.q('.sheet.unsynced')), fadesHidden: t.all('.fade').every((fade) => getComputedStyle(fade).display === 'none') };
     t.push({ type: 'state', version: t.VERSION, now: Date.now() / 1000, session: null, track: null, next: null, settings: {} });
     await t.sleep(500);
-    return { missing, plain, stopped: t.seen(), progress: getComputedStyle(t.q('.progress')).display, disabled: t.all('.controls button').every((button) => button.disabled) };
+    return { missing, plain, stopped: t.seen(), times: t.q('.elapsed').textContent + t.q('.duration').textContent, disabled: t.all('.controls button').every((button) => button.disabled) };
   })()`);
   assert.match(result.missing.status, /Лірику не знайдено/);
   assert.ok(result.plain.unsynced && result.plain.fadesHidden);
   assert.equal(result.plain.firstLine, 'plain one');
   assert.equal(result.plain.badge, 'Без синхронізації: різниця 4.0 с · Переклад недоступний');
   assert.deepEqual([result.stopped.title, result.stopped.art, result.stopped.sheets], ['', null, 0], 'nothing is left on screen when playback ends');
-  assert.equal(result.progress, 'none');
+  assert.equal(result.times, '', 'the bar stays, without times');
   assert.ok(result.disabled);
   await done(page);
 });
@@ -396,7 +480,7 @@ test('layouts: automatic by width, the lyrics-only card, and the editor form', a
   assert.equal(wide, 'wide');
   assert.equal(compact, 'compact');
   assert.deepEqual(column, ['column', 'none', '320px']);
-  assert.deepEqual(form.display, ['zone_entity', 'entity', ['', 'grid', ['display_mode', 'theme']], 'card_height', ['lyrics', 'expandable', ['language', 'show_mode']]]);
+  assert.deepEqual(form.display, ['zone_entity', 'entity', ['', 'grid', ['display_mode', 'theme']], 'card_height', 'cover_style', 'language', 'show_mode'], 'no expanders');
   assert.deepEqual(form.lyrics, ['entity', ['', 'grid', ['display_mode', 'theme']], 'card_height', 'language', 'show_mode']);
   assert.equal(form.label, 'Theme');
   assert.ok(form.rejected);

@@ -7,7 +7,30 @@ from .zones import zones, update_zone
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
-    async_add_entities([cls(entry, zone) for zone in zones(entry) for cls in (MuteBeforeCast, ScreenWatchdog)])
+    async_add_entities([cls(entry, zone) for zone in zones(entry) for cls in (AutoCast, MuteBeforeCast, ScreenWatchdog)])
+
+
+class AutoCast(SwitchEntity):
+    """Show the panel by itself when music starts. Off: only the "show" button does."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = 'auto_cast'
+
+    def __init__(self, entry, zone):
+        self.entry, self.zone = entry, zone
+        identifier = zone.data.get('legacy_entry_id', zone.subentry_id)
+        self._attr_unique_id = f'{identifier}_auto_cast'
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, identifier)}, name=zone.title, manufacturer='Nest Lyric Panel', model='Cast zone')
+
+    @property
+    def is_on(self):
+        return self.zone.data.get('auto_cast', True)
+
+    async def async_turn_on(self, **kwargs):
+        update_zone(self.hass, self.entry, self.zone.subentry_id, {**self.zone.data, 'auto_cast': True})
+
+    async def async_turn_off(self, **kwargs):
+        update_zone(self.hass, self.entry, self.zone.subentry_id, {**self.zone.data, 'auto_cast': False})
 
 
 class MuteBeforeCast(SwitchEntity):

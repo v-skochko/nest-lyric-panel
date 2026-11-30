@@ -13,7 +13,7 @@ Nest Lyric Panel brings your music to a Nest Hub, TV, or Home Assistant dashboar
 
 - 🎵 **Lyrics that follow the music** — synchronized when matching timed lyrics are available, or scrollable otherwise. Tap a line to jump to it.
 - 🖼️ **Artwork and playback controls** — see what's playing and control supported media players.
-- 💿 **Covers as record sleeves** — the cover lies on a stack of the covers played before it.
+- 💿 **Covers as record sleeves** — a stack of the covers played before, a clean sleeve, or the plain picture: choose in the card editor.
 - ⏭️ **Ready before the next track** — with a queue (Music Assistant), lyrics, translation and cover of the next track are prepared in advance.
 - 🌍 **Optional translation** — translate English lyrics using your own translation server.
 - 📺 **Flexible screens** — use a dashboard card or show the panel on a Cast display.
@@ -86,7 +86,11 @@ Copy `custom_components/nest_lyric_panel` from this repository into the `custom_
 
 If YouTube Music uses a different entity for playback controls, set the zone's YouTube control player. Keep any existing Cast automation until the new zone has been verified with your own devices.
 
-Each zone also has a switch **Restart screen when it stops responding**. While music plays, the card on the Cast screen reports to Home Assistant every few seconds; if it stays silent for 30 seconds, the panel is shown again.
+On the zone's device page the controls come first: the switch **Show on the display automatically** and the buttons **Show on the display** and **Remove from the display**. With the switch off, music no longer shows the panel by itself; the first button does. A panel removed with the second button stays away until playback starts anew. Both buttons can be used on dashboards and in automations.
+
+The settings below them are grouped by their first word: **Display**, **Panel**, **Player**, **Startup**.
+
+Each zone also has a switch **Startup: restart the display when it stops responding**. While music plays, the card on the Cast screen reports to Home Assistant every few seconds; if it stays silent for 30 seconds, the panel is shown again.
 
 ## 🌍 Optional translation
 
