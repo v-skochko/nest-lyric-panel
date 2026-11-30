@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.12.0
+
+A new look for the player side of a Nest Hub or TV screen. Only the card changes; settings, zones and the lyrics-only column card stay as they are.
+
+### What is new
+
+- **Covers as record sleeves.** The cover lies on a small stack: behind it are the covers of the three tracks played before, each a little darker. Until there is a history, plain sleeves lie there.
+- **An empty sleeve instead of a note icon** when a track has no cover.
+- **Quieter controls.** Previous, play/pause and next sit in one capsule, the volume buttons stand beside it, and the coloured fills are gone.
+- **Progress in one row**: elapsed time, the bar, total time.
+- **Names on the left, under the cover**, with the album as a third line. Title and performer still take the largest size that fits.
+- **The player side scales as a whole** on larger screens, so a TV shows the same layout as a Nest Hub, only bigger.
+
+### What changed
+
+- **No slide when the track changes.** Title, cover and lyrics of a new track appear in place. The lines still scroll smoothly while a song plays.
+- The player side is built from fewer elements and has no fading or sliding layers.
+
 ## 0.11.0
 
 The integration now decides everything a screen shows in one place, and the card only draws it. Existing dashboards and zones keep working without changes.

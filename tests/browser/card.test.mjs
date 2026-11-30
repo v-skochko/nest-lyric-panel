@@ -57,6 +57,56 @@ test('title, cover and lyrics of a new track appear together', async () => {
   await done(page);
 });
 
+test('previous covers pile up behind the current one, three at most and never twice in a row', async () => {
+  const page = await open();
+  const result = await page.evaluate(`(async () => {
+    const cover = (name, colour) => ({ state: 'ready', url: t.cover(name, colour) });
+    const tracks = { A: t.track('A', cover('A', '#246')), B: t.track('B', cover('B', '#a42')), C: t.track('C', cover('C', '#4a2')), D: t.track('D', cover('D', '#aa2')), E: t.track('E', cover('E', '#a2a')) };
+    const play = async (track, key) => {
+      t.lyrics(key, t.lines([key + ' one']));
+      t.state({ track, session: { position: 0, state: 'paused', control_state: 'paused' } });
+      await t.sleep(700);
+      return t.seen();
+    };
+    const first = await play(tracks.A, 'a');
+    const second = await play(tracks.B, 'b');
+    // Another track of the same album: the same picture must not be stacked on itself.
+    const sameAlbum = await play({ ...t.track('B2', tracks.B.artwork) }, 'b2');
+    const third = await play(tracks.C, 'c');
+    await play(tracks.D, 'd');
+    const fifth = await play(tracks.E, 'e');
+    const urls = Object.fromEntries(Object.entries(tracks).map(([name, track]) => [name, track.artwork.url]));
+    return { first, second, sameAlbum, third, fifth, urls };
+  })()`);
+  const { urls } = result;
+  assert.deepEqual(result.first.stack, [null, null, null], 'plain sleeves until there is a history');
+  assert.deepEqual(result.second.stack, [urls.A, null, null]);
+  assert.deepEqual([result.sameAlbum.art, result.sameAlbum.stack], [urls.B, [urls.A, null, null]]);
+  assert.deepEqual(result.third.stack, [urls.B, urls.A, null]);
+  assert.deepEqual([result.fifth.art, result.fifth.stack], [urls.E, [urls.D, urls.C, urls.B]], 'the oldest cover falls off');
+  await done(page);
+});
+
+test('a track without a cover shows the empty sleeve; album and names change in place', async () => {
+  const page = await open();
+  const result = await page.evaluate(`(async () => {
+    ${START}
+    const withCover = t.seen();
+    t.lyrics('n', t.lines(['november one']));
+    t.state({ track: { ...t.track('N'), album: '' }, session: { position: 0 } });
+    await t.sleep(700);
+    const bare = t.seen();
+    const moving = t.all('.sheet, .now-playing, .art, .sleeve').filter((node) => getComputedStyle(node).animationName !== 'none' || parseFloat(getComputedStyle(node).transitionDuration) > 0).length;
+    return { withCover, bare, moving, a: A.artwork.url, hidden: t.q('.art').hidden, src: t.q('.art').getAttribute('src') };
+  })()`);
+  assert.equal(result.withCover.album, 'Album A');
+  assert.deepEqual([result.bare.title, result.bare.album, result.bare.art], ['Song N', '', null]);
+  assert.ok(result.hidden && result.src === null, 'the image is taken away so the sleeve shows');
+  assert.deepEqual(result.bare.stack, [result.a, null, null], 'the cover that left went under the stack');
+  assert.equal(result.moving, 0, 'nothing slides or fades when the track changes');
+  await done(page);
+});
+
 test('a slow track is shown at the deadline; "searching" appears only for a real search', async () => {
   const page = await open();
   const result = await page.evaluate(`(async () => {
