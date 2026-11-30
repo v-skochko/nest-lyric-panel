@@ -2,8 +2,8 @@
  * The lyrics area: synchronised lines, plain text, or a status message.
  *
  * It renders what it is given and nothing else. A new track gets a new "sheet"
- * that slides in from below while the old one leaves; within a track only the
- * parts that changed are touched, so nothing flickers or jumps.
+ * that replaces the old one in place; within a track only the parts that
+ * changed are touched, so nothing flickers or jumps.
  */
 import { activeIndex } from './timeline.js';
 import { balancedRows, rowLimit } from './wrap.js';
@@ -12,10 +12,6 @@ export const LYRICS_CSS = `
 .lv{position:relative;height:100%;min-height:0;overflow:hidden;color:var(--nlp-text);--nlp-inset-left:12px;--nlp-inset-right:12px}
 .lv[data-layout=compact],.lv[data-layout=wide]{--nlp-inset-left:8px;--nlp-inset-right:0px}
 .lv .sheet{position:absolute;top:0;right:0;bottom:0;left:0;overflow:hidden}
-.lv .sheet.enter{animation:nlpSheetIn .45s cubic-bezier(.2,.75,.25,1) both}
-.lv .sheet.exit{animation:nlpSheetOut .2s ease-in both;pointer-events:none}
-@keyframes nlpSheetIn{from{opacity:0;transform:translateY(56px)}to{opacity:1;transform:none}}
-@keyframes nlpSheetOut{from{opacity:1;transform:none}to{opacity:0;transform:translateY(-28px)}}
 .lv .lines{position:absolute;left:var(--nlp-inset-left);right:var(--nlp-inset-right);top:50%;text-align:center;transition:transform .35s ease;will-change:transform}
 .lv .line{font:700 22px/1.35 system-ui;opacity:.53;padding:6.24px 0;transition:opacity .25s}
 .lv .line.active{opacity:1}
@@ -49,7 +45,6 @@ export const LYRICS_CSS = `
 .lv .badge{position:absolute;right:5px;bottom:5px;z-index:10;max-width:90%;padding:3px 7px;border-radius:6px;background:rgba(32,33,36,.8);color:#fff;font:500 11px/1.3 system-ui;pointer-events:none;text-align:right}
 .lv .badge[hidden]{display:none}
 @media(prefers-reduced-motion:reduce){
-  .lv .sheet.enter,.lv .sheet.exit{animation-duration:.01s}
   .lv .lines{transition:none}
   .lv .dots span{animation:none;opacity:1}
 }
@@ -57,7 +52,6 @@ export const LYRICS_CSS = `
 
 const SEARCH_ICON = (searching) => `<svg viewBox="0 0 130 130" aria-hidden="true"><path d="M20 12h60l24 24v68H20z M80 12v24h24 M35 51q15 -9 30 0t17 0 M35 73q15 -8 30 0" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="101" cy="87" r="21" fill="var(--nlp-bg)" stroke="currentColor" stroke-width="6"/><path d="M116 102l13 13" stroke="currentColor" stroke-width="7" stroke-linecap="round"/><path class="accent" d="M92 87q9 -5 18 0" fill="none" stroke-width="4" stroke-linecap="round"/>${searching ? '<path class="accent" d="M119 51q8 3 10 12" fill="none" stroke-width="4" stroke-linecap="round"/>' : ''}</svg>`;
 
-const EXIT_MS = 220;
 const MAX_ROW_PX = 500;
 const TRANSLATION_PX = 20;
 const MIN_TEXT_PX = 10;
@@ -131,9 +125,8 @@ export class LyricsView {
   /**
    * Show lyrics or a status.
    * @param {{key: string|null, status: string, synced?: boolean, lines?: Array, translation?: {state: string, lines: Map<number,string>}}|null} content
-   * @param {boolean} animate slide the new content in from below
    */
-  show(content, animate) {
+  show(content) {
     // The text itself is part of the signature: the server may send the same lyrics again
     // (a late duration, a reconnect), and that must not rebuild what is on screen.
     const text = content && content.lines ? content.lines.map((line) => `${line.t === undefined ? '' : line.t}:${line.x}`).join('\n') : '';
@@ -145,31 +138,22 @@ export class LyricsView {
     }
     this.content = content;
     this.signature = signature;
-    this._rebuild(animate);
+    this._rebuild();
   }
 
-  _rebuild(animate) {
+  _rebuild() {
     const previous = this.sheet;
     this.sheet = null;
     this.box = null;
     this.centers = [];
     this.active = -2;
     this.fitWidth = 0;
-    if (previous) {
-      if (animate) {
-        previous.classList.remove('enter');
-        previous.classList.add('exit');
-        setTimeout(() => previous.remove(), EXIT_MS);
-      } else {
-        previous.remove();
-      }
-    }
+    if (previous) previous.remove();
     const content = this.content;
     if (!content || content.status === 'empty') return;
     const sheet = element('div', 'sheet');
     if (content.status === 'found' && content.lines && content.lines.length) this._buildLines(sheet, content);
     else this._buildStatus(sheet, content.status);
-    if (animate) sheet.classList.add('enter');
     // Plain text is laid out to fit; the edge shadows are for lines that scroll.
     this.root.classList.toggle('plain', sheet.classList.contains('unsynced'));
     this.root.insertBefore(sheet, this.badge);

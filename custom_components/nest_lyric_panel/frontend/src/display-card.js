@@ -140,7 +140,8 @@ export class NestLyricDisplay extends HTMLElement {
     this._shown = undefined; // undefined: nothing rendered yet; null: no track
     this._shownAt = 0;
     this._artUrl = null;
-    this._artLayer = 0;
+    this._history = []; // covers of the previous tracks, the latest first
+    this._unit = 1;
     this._names = '';
     this._frame = 0;
     this._timer = null;
@@ -148,7 +149,6 @@ export class NestLyricDisplay extends HTMLElement {
     this._volumeTimer = null;
     this._volumeHideTimer = null;
     this._volumeSettleTimer = null;
-    this._namesTimer = null;
     this._reloadChecked = false;
     this._connected = false;
     this._model = new PanelModel();
@@ -230,7 +230,7 @@ export class NestLyricDisplay extends HTMLElement {
     window.removeEventListener('error', this._onError);
     window.removeEventListener('unhandledrejection', this._onError);
     this._client.stop();
-    for (const timer of [this._timer, this._wakeTimer, this._volumeTimer, this._volumeHideTimer, this._volumeSettleTimer, this._namesTimer]) clearTimeout(timer);
+    for (const timer of [this._timer, this._wakeTimer, this._volumeTimer, this._volumeHideTimer, this._volumeSettleTimer]) clearTimeout(timer);
     if (this._frame) cancelAnimationFrame(this._frame);
     if (this._resizeFrame) cancelAnimationFrame(this._resizeFrame);
     this._frame = 0;
@@ -254,14 +254,15 @@ export class NestLyricDisplay extends HTMLElement {
     this._stage.dataset.theme = this._config.theme;
     this._stage.classList.toggle('lyrics-only', this.constructor.lyricsOnly);
     this._nowPlaying = root.querySelector('.now-playing');
-    this._arts = Array.from(root.querySelectorAll('.art'));
+    this._art = root.querySelector('.art');
+    this._backs = ['.b1', '.b2', '.b3'].map((selector) => root.querySelector(selector));
     this._view = new LyricsView(root.querySelector('.lyrics-body'), { t: this._t, onSeek: (seconds) => this._seek(seconds) });
     for (const button of root.querySelectorAll('.controls button')) button.addEventListener('click', () => this._pressed(button));
     this._layout = null;
     this._shown = undefined;
     this._artUrl = null;
-    this._artLayer = 0;
     this._names = '';
+    this._renderStack();
     this._relabel();
     this._scheduleResize();
     this._invalidate();
@@ -272,7 +273,7 @@ export class NestLyricDisplay extends HTMLElement {
     if (!this._stage) return;
     const t = this._t;
     this._view.setTranslator(t);
-    for (const image of this._arts) image.alt = t('cover');
+    this._art.alt = t('cover');
     root.querySelector('.progress-track').setAttribute('aria-label', t('progress'));
     const labels = { volume_down: 'volume_down', volume_up: 'volume_up', media_previous_track: 'previous', media_next_track: 'next' };
     for (const button of root.querySelectorAll('.controls button')) {
@@ -306,11 +307,12 @@ export class NestLyricDisplay extends HTMLElement {
       const top = Math.max(0, this.getBoundingClientRect().top);
       const height = Math.max(180, Math.floor(window.innerHeight - top));
       stage.style.height = `${height}px`;
-      stage.style.setProperty('--nest-available-height', `${height}px`);
+      // The left section is drawn for 348 x 600 and grows with the screen as a whole.
+      this._unit = Math.max(0.5, Math.min(stage.querySelector('.side').clientWidth / 348, height / 600));
+      stage.style.setProperty('--u', this._unit.toFixed(3));
       this.style.background = this._config.theme === 'dark' ? '#000' : '#fff';
     } else {
       stage.style.height = this._config.height;
-      stage.style.removeProperty('--nest-available-height');
       this.style.background = '';
     }
     this._view.fit();
@@ -425,12 +427,11 @@ export class NestLyricDisplay extends HTMLElement {
     this._tick();
   }
 
-  /** Replace the track on screen: names, cover and lyrics move together. */
+  /** Replace the track on screen: names, cover and lyrics change together, in place. */
   _commit(track, now) {
-    const animate = this._shown !== undefined;
     this._shown = track ? { key: track.key } : null;
     this._shownAt = now;
-    this._renderNames(track, animate);
+    this._renderNames(track);
     this._renderArt(track);
     this._renderLyrics(now);
   }
@@ -441,40 +442,27 @@ export class NestLyricDisplay extends HTMLElement {
     const track = this._model.track;
     const shownKey = this._shown ? this._shown.key : null;
     if ((track ? track.key : null) !== shownKey) return; // a change is waiting; keep the old track intact
-    this._renderNames(track, false);
+    this._renderNames(track);
     this._renderArt(track);
     this._renderLyrics(now);
   }
 
-  _renderNames(track, animate) {
+  _renderNames(track) {
     const title = (track && track.title) || '';
     const artist = (track && track.artist) || '';
-    const signature = JSON.stringify([title, artist]);
+    const album = (track && track.album) || '';
+    const signature = JSON.stringify([title, artist, album]);
     if (signature === this._names) return;
     this._names = signature;
-    const apply = () => {
-      for (const [selector, value] of [['.name-box.song', title], ['.name-box.performer', artist]]) {
-        const box = this.shadowRoot.querySelector(selector);
-        box.hidden = !value;
-        box.querySelector('.name-text').textContent = value;
-      }
-      this._fitNames();
-    };
-    clearTimeout(this._namesTimer);
-    const panel = this._nowPlaying;
-    panel.classList.remove('arrive');
-    if (!animate) {
-      panel.classList.remove('leave');
-      apply();
-      return;
+    for (const [selector, value] of [['.name-box.song', title], ['.name-box.performer', artist]]) {
+      const box = this.shadowRoot.querySelector(selector);
+      box.hidden = !value;
+      box.querySelector('.name-text').textContent = value;
     }
-    panel.classList.add('leave');
-    this._namesTimer = setTimeout(() => {
-      apply();
-      panel.classList.remove('leave');
-      void panel.offsetWidth;
-      panel.classList.add('arrive');
-    }, 170);
+    const line = this.shadowRoot.querySelector('.album');
+    line.hidden = !album;
+    line.textContent = album;
+    this._fitNames();
   }
 
   _fitNames() {
@@ -483,7 +471,7 @@ export class NestLyricDisplay extends HTMLElement {
       if (box.hidden || box.clientWidth < 1 || box.clientHeight < 1) continue;
       const label = box.querySelector('.name-text');
       let low = 10;
-      let high = 96;
+      let high = Math.round(96 * this._unit);
       let best = 10;
       while (low <= high) {
         const size = (low + high) >> 1;
@@ -499,7 +487,7 @@ export class NestLyricDisplay extends HTMLElement {
     }
   }
 
-  /** Cross-fade to the cover of the shown track, or to the placeholder. */
+  /** Show the cover of the shown track, or the empty sleeve. */
   _renderArt(track) {
     let url = this._artworkUrl(track);
     if (url && !this._images.usable(url)) {
@@ -514,17 +502,26 @@ export class NestLyricDisplay extends HTMLElement {
   _setArt(url, track) {
     this._artFor = track ? track.key : null;
     if (url === this._artUrl) return;
-    this._artUrl = url;
-    const current = this._arts[this._artLayer];
-    if (!url) {
-      for (const image of this._arts) image.classList.remove('show');
-      return;
+    // The cover that leaves goes under the stack, unless the sleeve below is the same one.
+    const previous = this._artUrl;
+    if (previous && previous !== this._history[0]) {
+      this._history.unshift(previous);
+      this._history.length = Math.min(this._history.length, 3);
+      this._renderStack();
     }
-    const next = this._arts[1 - this._artLayer];
-    next.src = url;
-    next.classList.add('show');
-    current.classList.remove('show');
-    this._artLayer = 1 - this._artLayer;
+    this._artUrl = url;
+    this._art.hidden = !url;
+    if (url) this._art.src = url;
+    else this._art.removeAttribute('src');
+  }
+
+  /** The sleeves behind the cover: previous covers, or plain sleeves while there are none. */
+  _renderStack() {
+    this._backs.forEach((sleeve, index) => {
+      const url = this._history[index];
+      if (url) sleeve.style.setProperty('--cover', `url("${url.replace(/["\\\n]/g, encodeURIComponent)}")`);
+      else sleeve.style.removeProperty('--cover');
+    });
   }
 
   _lyricsContent(now) {
@@ -555,7 +552,7 @@ export class NestLyricDisplay extends HTMLElement {
 
   _renderLyrics(now) {
     const content = this._lyricsContent(now);
-    this._view.show(content, true);
+    this._view.show(content);
     const session = this._model.session;
     this._view.setCanSeek(Boolean(session && session.can && session.can.seek && session.seek));
     const problems = [];

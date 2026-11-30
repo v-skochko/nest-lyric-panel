@@ -36,8 +36,8 @@ window.t = {
   lyrics: (key, entries, extra = {}) => connection.push({ type: 'lyrics', key, status: 'found', synced: true, note: null, lines: entries, translation: { state: 'off', lines: [] }, ...extra }),
   /** What a person would see right now. */
   seen() {
-    const shownArt = root.querySelector('.art.show');
-    const sheets = Array.from(root.querySelectorAll('.sheet:not(.exit)'));
+    const shownArt = root.querySelector('.art:not([hidden])');
+    const sheets = Array.from(root.querySelectorAll('.sheet'));
     const sheet = sheets[sheets.length - 1] || null;
     const active = sheet ? sheet.querySelector('.line.active .original') : null;
     const status = sheet ? sheet.querySelector('.status') : null;
@@ -49,6 +49,9 @@ window.t = {
     return {
       title: text('.name-box.song'),
       artist: text('.name-box.performer'),
+      album: root.querySelector('.album').hidden ? '' : root.querySelector('.album').textContent,
+      // Covers behind the shown one, the nearest first; null is a plain sleeve.
+      stack: ['.b1', '.b2', '.b3'].map((selector) => (root.querySelector(selector).style.getPropertyValue('--cover').match(/^url\("(.*)"\)$/) || [])[1] || null),
       art: shownArt ? shownArt.getAttribute('src') : null,
       firstLine: first ? first.textContent : null,
       active: active ? active.textContent : null,
