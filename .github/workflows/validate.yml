@@ -31,8 +31,8 @@ jobs:
           for file in custom_components/nest_lyric_panel/frontend/*.js custom_components/nest_lyric_panel/frontend/src/*.js tests/js/*.mjs tests/browser/*.mjs translator/*.mjs; do
             node --check "$file"
           done
-      - run: node --test tests/js/
-      - run: CHROME=/usr/bin/google-chrome node --test tests/browser/
+      - run: node --test "tests/js/*.test.mjs"
+      - run: CHROME=/usr/bin/google-chrome node --test "tests/browser/*.test.mjs"
 
   hassfest:
     runs-on: ubuntu-latest
