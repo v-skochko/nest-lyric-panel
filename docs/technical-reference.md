@@ -77,8 +77,8 @@ The card is plain JavaScript modules without a build step. Python tests run agai
 ```sh
 python -m pip install -r requirements-test.txt
 python -m pytest
-node --test tests/js/
-node --test tests/browser/            # set CHROME to the browser if it is not found
+node --test "tests/js/*.test.mjs"
+node --test "tests/browser/*.test.mjs"   # set CHROME to the browser if it is not found
 node tests/browser/screenshots.mjs out  # demo screenshots for both themes
 ```
 
