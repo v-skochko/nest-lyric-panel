@@ -1,0 +1,41 @@
+name: Release
+# Pushing a tag vX.Y.Z publishes the GitHub release that the Marketplace picks up.
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: The tag must match the manifest and the card
+        run: |
+          set -e
+          tag="${GITHUB_REF_NAME#v}"
+          manifest=$(python3 -c "import json; print(json.load(open('custom_components/nest_lyric_panel/manifest.json'))['version'])")
+          card=$(sed -n "s/^export const VERSION = '\(.*\)';/\1/p" custom_components/nest_lyric_panel/frontend/src/version.js)
+          echo "tag=$tag manifest=$manifest card=$card"
+          test "$tag" = "$manifest"
+          test "$tag" = "$card"
+      - name: Release notes from the changelog
+        run: |
+          set -e
+          tag="${GITHUB_REF_NAME#v}"
+          awk -v version="$tag" '
+            /^## / { printing = ($2 == version) ; next }
+            printing { print }
+          ' CHANGELOG.md > notes.md
+          test -s notes.md
+          cat notes.md
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prerelease=""
+          case "$GITHUB_REF_NAME" in *-*) prerelease="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file notes.md $prerelease
