@@ -1,0 +1,79 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Nest Lyric Panel test page</title>
+<style>html,body{margin:0;height:100%;background:#fafafa}</style>
+<script type="module">
+import '../../custom_components/nest_lyric_panel/frontend/nest-lyric-display.js';
+import { VERSION } from '../../custom_components/nest_lyric_panel/frontend/src/version.js';
+import { cover, createHass, frame, sleep, stateMessage } from './fake-hass.js';
+
+// ?tag=&theme=&mode=&zone=1&report=ms&offset=&lang=
+const query = new URLSearchParams(location.search);
+const tag = query.get('tag') || 'nest-lyric-display';
+const card = document.createElement(tag);
+const { hass, connection, calls } = createHass({ language: query.get('lang') || 'en', version: VERSION });
+const config = { entity: 'media_player.single', theme: query.get('theme') || 'dark' };
+const mode = query.has('mode') ? query.get('mode') : 'compact';
+if (mode) config.display_mode = mode;
+if (query.get('zone')) config.zone_entity = 'sensor.kitchen_cast_status';
+if (query.get('offset')) config.lyrics = { sync_offset: Number(query.get('offset')) };
+card.setConfig(config);
+if (query.get('report')) card._client.reportMs = Number(query.get('report'));
+card.hass = hass;
+if (query.get('width')) card.style.cssText = `display:block;width:${query.get('width')}px`;
+document.body.append(card);
+
+const root = card.shadowRoot;
+const lines = (texts, step = 4, start = 1) => texts.map((text, index) => ({ t: start + index * step, x: text }));
+
+window.t = {
+  VERSION, card, connection, calls, cover, sleep, frame, lines,
+  q: (selector) => root.querySelector(selector),
+  all: (selector) => Array.from(root.querySelectorAll(selector)),
+  push: (message) => connection.push(message),
+  state: (overrides = {}) => connection.push(stateMessage(VERSION, overrides)),
+  track: (name, artwork = { state: 'none', url: null }) => ({ key: name.toLowerCase(), title: `Song ${name}`, artist: `Artist ${name}`, album: `Album ${name}`, artwork }),
+  lyrics: (key, entries, extra = {}) => connection.push({ type: 'lyrics', key, status: 'found', synced: true, note: null, lines: entries, translation: { state: 'off', lines: [] }, ...extra }),
+  /** What a person would see right now. */
+  seen() {
+    const shownArt = root.querySelector('.art.show');
+    const sheets = Array.from(root.querySelectorAll('.sheet:not(.exit)'));
+    const sheet = sheets[sheets.length - 1] || null;
+    const active = sheet ? sheet.querySelector('.line.active .original') : null;
+    const status = sheet ? sheet.querySelector('.status') : null;
+    const first = sheet ? sheet.querySelector('.line .original') : null;
+    const text = (selector) => {
+      const box = root.querySelector(selector);
+      return box && !box.hidden ? box.querySelector('.name-text').textContent : '';
+    };
+    return {
+      title: text('.name-box.song'),
+      artist: text('.name-box.performer'),
+      art: shownArt ? shownArt.getAttribute('src') : null,
+      firstLine: first ? first.textContent : null,
+      active: active ? active.textContent : null,
+      status: status ? status.textContent : null,
+      sheets: root.querySelectorAll('.sheet').length,
+      badge: root.querySelector('.badge').hidden ? '' : root.querySelector('.badge').textContent,
+      volume: root.querySelector('.volume-indicator').hidden ? null : root.querySelector('.volume-value').textContent,
+    };
+  },
+  /** Record what is seen on every frame until stop() is called. */
+  record() {
+    const frames = [];
+    let running = true;
+    const step = () => {
+      if (!running) return;
+      const seen = window.t.seen();
+      frames.push({ title: seen.title, art: seen.art, firstLine: seen.firstLine });
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+    return () => {
+      running = false;
+      return frames;
+    };
+  },
+};
+window.ready = true;
+</script>

@@ -6,7 +6,7 @@ from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers import entity_registry as er
-from . import DOMAIN
+from .const import DOMAIN
 from .zones import zones, update_zone
 
 

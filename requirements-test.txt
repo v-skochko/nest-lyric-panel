@@ -1,0 +1,4 @@
+# Python tests run against a real Home Assistant core.
+homeassistant==2026.11.3
+pytest>=9
+pytest-asyncio>=1.3

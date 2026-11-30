@@ -1,8 +1,8 @@
 """Shared configuration entities for the integration's virtual device."""
-from homeassistant.helpers.entity import DeviceInfo
-from homeassistant.core import callback
 from homeassistant.const import EntityCategory
-from . import DOMAIN
+from homeassistant.core import callback
+
+from .const import DOMAIN, EVENT_SETTINGS_CHANGED
 
 
 class SettingsEntity:
@@ -15,19 +15,13 @@ class SettingsEntity:
         self._attr_translation_key = key
         self._attr_unique_id = f"{entry.entry_id}_{key}"
 
-
     async def async_added_to_hass(self):
         await super().async_added_to_hass()
-        self.async_on_remove(self.hass.bus.async_listen("nest_lyric_panel_settings_changed", self._settings_changed))
+        self.async_on_remove(self.hass.bus.async_listen(EVENT_SETTINGS_CHANGED, self._settings_changed))
 
     @callback
     def _settings_changed(self, event):
         self.async_write_ha_state()
 
     async def update_option(self, value):
-        shared = self.hass.data[DOMAIN]
-        shared['settings'][self.key] = value
-        shared['cache'].clear()
-        shared['translation_cache'].clear()
-        await shared['settings_store'].async_save(shared['settings'])
-        self.hass.bus.async_fire('nest_lyric_panel_settings_changed')
+        await self.hass.data[DOMAIN].async_update_settings({self.key: value})

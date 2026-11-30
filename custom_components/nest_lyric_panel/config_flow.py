@@ -1,7 +1,7 @@
 """Set up Nest Lyric Panel."""
 from urllib.parse import urlsplit
 
-import voluptuous as vol
+import probatio as vol
 
 from homeassistant import config_entries
 from homeassistant.core import callback
@@ -9,7 +9,7 @@ from homeassistant.helpers import selector
 from homeassistant.components.lovelace.const import LOVELACE_DATA
 from homeassistant.exceptions import HomeAssistantError
 
-from . import DOMAIN
+from .const import DOMAIN
 from .zones import zones
 
 
@@ -108,18 +108,14 @@ class CastZoneFlow(config_entries.ConfigSubentryFlow):
 class NestLyricPanelOptionsFlow(config_entries.OptionsFlow):
     async def async_step_init(self, user_input=None):
         errors = {}
-        shared = self.hass.data[DOMAIN]
+        hub = self.hass.data[DOMAIN]
         if user_input is not None:
             user_input["translation_url"] = user_input["translation_url"].strip()
             if _valid_url(user_input["translation_url"]):
-                shared["settings"] = dict(user_input)
-                shared["cache"].clear()
-                shared["translation_cache"].clear()
-                await shared["settings_store"].async_save(shared["settings"])
-                self.hass.bus.async_fire("nest_lyric_panel_settings_changed")
+                await hub.async_update_settings(dict(user_input), replace=True)
                 return self.async_create_entry(title="", data=user_input)
             errors["translation_url"] = "invalid_url"
-        return self.async_show_form(step_id="init", data_schema=_options_schema(user_input or shared["settings"]), errors=errors)
+        return self.async_show_form(step_id="init", data_schema=_options_schema(user_input or hub.settings), errors=errors)
 
 
 def _zone_schema(dashboards):

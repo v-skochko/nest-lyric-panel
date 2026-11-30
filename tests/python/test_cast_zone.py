@@ -1,0 +1,205 @@
+"""A Cast zone on a real core: the session it follows, showing the panel, and the screen watchdog."""
+import pytest
+from conftest import player_attributes, settle
+
+from custom_components.nest_lyric_panel import cast_manager
+from custom_components.nest_lyric_panel.cast_manager import APP_ID, CastZone
+
+MA, CAST, WIIM, SCREEN = "media_player.ma", "media_player.cast", "media_player.wiim", "media_player.screen"
+SENSOR = "sensor.kitchen_cast_status"
+
+
+def zone_config(**changes):
+    config = {
+        "name": "Kitchen",
+        "primary_player": MA,
+        "additional_players": [WIIM, CAST],
+        "control_player": WIIM,
+        "display": SCREEN,
+        "dashboard_path": "lovelace",
+        "dashboard_title": "Overview",
+        "view_path": "nest-hub",
+        "view_title": "Nest Hub",
+        "mute_before_cast": False,
+    }
+    config.update(changes)
+    return config
+
+
+def panel_showing(hass, shown=True):
+    """Set the display's state; like a real display, it keeps its mute setting."""
+    current = hass.states.get(SCREEN)
+    muted = current.attributes.get("is_volume_muted", False) if current is not None else False
+    attributes = {"app_id": APP_ID, "media_title": "Overview: Nest Hub", "is_volume_muted": muted} if shown else {"is_volume_muted": muted}
+    hass.states.async_set(SCREEN, "playing" if shown else "idle", attributes)
+
+
+@pytest.fixture
+def services(hass):
+    """Record Cast and media player actions; showing a view makes the screen report it."""
+    calls = []
+
+    async def show(call):
+        calls.append(("show", call.data["entity_id"], call.data["dashboard_path"], call.data["view_path"]))
+        panel_showing(hass)
+
+    async def turn_off(call):
+        calls.append(("turn_off", call.data["entity_id"]))
+        panel_showing(hass, False)
+
+    async def mute(call):
+        calls.append(("mute", call.data["is_volume_muted"]))
+        state = hass.states.get(SCREEN)
+        hass.states.async_set(SCREEN, state.state, {**state.attributes, "is_volume_muted": call.data["is_volume_muted"]})
+
+    hass.services.async_register("cast", "show_lovelace_view", show)
+    hass.services.async_register("media_player", "turn_off", turn_off)
+    hass.services.async_register("media_player", "volume_mute", mute)
+    return calls
+
+
+@pytest.fixture(autouse=True)
+def fast_confirmation(monkeypatch):
+    """The wait for the display to confirm the view is not what is tested here."""
+    monkeypatch.setattr(cast_manager, "CONFIRM_SECONDS", 0.01)
+
+
+async def started(hass, hub, **changes):
+    zone = CastZone(hass, zone_config(**changes), hub)
+    zone.start()
+    hub.register_zone(SENSOR, zone)
+    await settle(0.1)
+    return zone
+
+
+async def test_music_shows_the_panel_and_the_zone_follows_the_audible_session(hass, hub, services):
+    panel_showing(hass, False)
+    hass.states.async_set(MA, "playing", player_attributes("Old Queue Song", "Other Band"))
+    zone = await started(hass, hub)
+    assert services == [("show", SCREEN, "lovelace", "nest-hub")]
+    assert (zone.status, zone.reason) == ("showing", "panel_showing")
+    assert zone.source is None, "the amplifier has not confirmed any track yet"
+
+    hass.states.async_set(WIIM, "playing", player_attributes("Audible Song", "Band", position=0))
+    hass.states.async_set(CAST, "playing", player_attributes("Audible Song", "Band", position=12, app_name="YouTube Music"))
+    await settle(0.1)
+    assert zone.source == CAST and zone.active_source == CAST
+
+    received = []
+    hub.tracker_for(SENSOR).subscribe("screen", received.append)
+    session = [message for message in received if message["type"] == "state"][-1]["session"]
+    assert (session["source"], session["control"], session["volume"], session["seek"]) == (CAST, WIIM, WIIM, CAST)
+    assert session["position"] == 12
+    assert len(services) == 1, "an owned panel is not cast again"
+
+
+async def test_the_panel_is_closed_some_time_after_the_music_stops_and_never_another_app(hass, hub, services, monkeypatch):
+    monkeypatch.setattr(cast_manager.CastPolicy, "decision", lambda self, now, active, available: "close" if not self.playing and active else ("showing" if active else "idle"))
+    panel_showing(hass)
+    zone = await started(hass, hub)
+    await zone.evaluate()
+    assert services == [("turn_off", SCREEN)]
+
+    services.clear()
+    hass.states.async_set(SCREEN, "playing", {"app_id": "CC1AD845", "media_title": "A film"})
+    await zone.evaluate()
+    assert services == [], "somebody else's app is left alone"
+
+
+async def test_mute_before_cast_is_restored_and_an_unknown_mute_state_stops_the_cast(hass, hub, services):
+    panel_showing(hass, False)
+    hass.states.async_set(MA, "playing", player_attributes("Song", "Band"))
+    zone = await started(hass, hub, mute_before_cast=True)
+    assert services == [("mute", True), ("show", SCREEN, "lovelace", "nest-hub"), ("mute", False)]
+    assert zone.status == "showing"
+
+    services.clear()
+    zone.stop()
+    hass.states.async_set(SCREEN, "idle", {})  # the display does not say whether it is muted
+    second = CastZone(hass, zone_config(mute_before_cast=True), hub)
+    second.start()
+    await settle(0.1)
+    assert services == [] and (second.status, second.reason) == ("error", "mute_unconfirmed")
+    second.stop()
+
+
+async def test_watchdog_shows_the_panel_again_when_its_card_goes_silent(hass, hub, services, monkeypatch):
+    for name, value in (("SCREEN_GRACE_SECONDS", 0.05), ("SCREEN_SILENCE_SECONDS", 0.1), ("SCREEN_RECAST_MIN_SECONDS", 0.05), ("SCREEN_RECAST_BACKOFF_SECONDS", 5.0)):
+        monkeypatch.setattr(cast_manager, name, value)
+    panel_showing(hass)
+    hass.states.async_set(MA, "playing", player_attributes("Song", "Band"))
+    zone = await started(hass, hub, control_player=None)
+    assert services == [] and zone.status == "showing"
+
+    # The card on the Cast screen connects and reports.
+    cast_user = type("User", (), {"name": "Home Assistant Cast", "system_generated": True})()
+    hub.client_connected("screen-client-1", SENSOR, cast_user, {"version": "0.11.0", "ua": "Mozilla/5.0 (X11; Linux aarch64) CrKey/1.56", "viewport": [1024, 600]})
+    await zone.evaluate()
+    assert zone.screen == "ok" and hub.screen_version(SENSOR) == "0.11.0"
+    assert hub.client_report("screen-client-1", {"visible": True, "track": "band|song", "errors": []}) is True
+
+    await settle(0.2)  # ... and then stays silent for longer than allowed
+    await zone.evaluate()
+    assert services == [("turn_off", SCREEN), ("show", SCREEN, "lovelace", "nest-hub")], "closed and started again, so the page really reloads"
+    assert zone.recasts == 1 and zone.screen == "silent" and zone.status == "showing"
+
+    hub.client_report("screen-client-1", {"visible": True})
+    assert (zone.screen, zone.recasts, zone.reason) == ("ok", 0, "panel_showing"), "a report ends the alarm"
+    await zone.evaluate()
+    assert len(services) == 2
+
+
+async def test_watchdog_can_be_switched_off_and_ignores_ordinary_browsers(hass, hub, services, monkeypatch):
+    for name in ("SCREEN_GRACE_SECONDS", "SCREEN_SILENCE_SECONDS", "SCREEN_RECAST_MIN_SECONDS"):
+        monkeypatch.setattr(cast_manager, name, 0.02)
+    panel_showing(hass)
+    hass.states.async_set(MA, "playing", player_attributes("Song", "Band"))
+    zone = await started(hass, hub, control_player=None, screen_watchdog=False)
+    hub.client_connected("screen-client-1", SENSOR, None, {"version": "0.11.0", "ua": "CrKey/1.56"})
+    await settle(0.1)
+    await zone.evaluate()
+    assert services == [], "switched off for this zone"
+
+    zone.config["screen_watchdog"] = True
+    hub._screen_seen.clear()
+    hub.client_connected("laptop-client-1", SENSOR, type("User", (), {"name": "Vasyl", "system_generated": False})(), {"version": "0.11.0", "ua": "Mozilla/5.0 Chrome/140"})
+    assert hub.screen_silence(SENSOR) is None, "a dashboard opened on a laptop is not the zone's screen"
+    assert hub.client_report("unknown-client", {}) is False
+
+
+async def test_watchdog_gives_up_when_no_card_ever_reports(hass, hub, services, monkeypatch):
+    for name in ("SCREEN_GRACE_SECONDS", "SCREEN_SILENCE_SECONDS", "SCREEN_RECAST_MIN_SECONDS"):
+        monkeypatch.setattr(cast_manager, name, 0.01)
+    monkeypatch.setattr(cast_manager, "SCREEN_RECAST_ATTEMPTS", 2)
+    panel_showing(hass)
+    hass.states.async_set(MA, "playing", player_attributes("Song", "Band"))
+    zone = await started(hass, hub, control_player=None)
+    for _ in range(6):
+        await settle(0.05)
+        await zone.evaluate()
+    assert [call[0] for call in services] == ["turn_off", "show", "turn_off", "show"], "a view without a card bound to this zone is not restarted forever"
+    assert (zone.status, zone.reason, zone.screen) == ("showing", "screen_not_reporting", "unknown")
+
+
+async def test_a_stopped_zone_does_nothing(hass, hub, services):
+    panel_showing(hass, False)
+    zone = await started(hass, hub)
+    zone.stop()
+    hub.unregister_zone(SENSOR)
+    hass.states.async_set(MA, "playing", player_attributes("Song", "Band"))
+    await settle(0.1)
+    assert services == [] and hub.tracker_for(SENSOR) is None
+
+
+async def test_a_failing_cast_request_is_logged_once_per_streak(hass, hub, caplog):
+    async def refuse(call):
+        raise RuntimeError("no HTTPS address for Cast")
+
+    hass.services.async_register("cast", "show_lovelace_view", refuse)
+    panel_showing(hass, False)
+    zone = CastZone(hass, zone_config(), hub)
+    zone.policy.update_source(MA, True, 1.0)
+    for _ in range(3):
+        await zone._cast(hass.states.get(SCREEN))
+    assert (zone.status, zone.reason, zone.cast_failures) == ("error", "cast_request_failed", 3)
+    assert len([record for record in caplog.records if record.levelname == "ERROR" and "Cast failed" in record.getMessage()]) == 1

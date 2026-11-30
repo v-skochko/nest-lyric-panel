@@ -1,0 +1,402 @@
+/** Behaviour of the card in a real browser, with the test playing the server. */
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+
+import { fixture, launch, sleep } from './harness.mjs';
+
+let chrome;
+before(async () => {
+  chrome = await launch();
+});
+after(async () => {
+  await chrome.close();
+});
+
+async function open(query = '', size = { width: 1024, height: 600 }, options = {}) {
+  const page = await chrome.page(fixture('card.html', query), { ...size, ...options });
+  for (let attempt = 0; attempt < 50 && !(await page.evaluate('window.ready === true')); attempt++) await sleep(50);
+  return page;
+}
+
+const done = async (page) => {
+  assert.deepEqual(page.problems, [], 'no errors in the page');
+  await page.close();
+};
+
+const START = `
+  const A = t.track('A', { state: 'ready', url: t.cover('A', '#246') });
+  const B = t.track('B', { state: 'ready', url: t.cover('B', '#a42') });
+  t.lyrics('a', t.lines(['alpha one', 'alpha two', 'alpha three']));
+  t.state({ track: A, session: { position: 2, state: 'paused', control_state: 'paused' } });
+  await t.sleep(900);
+`;
+
+test('title, cover and lyrics of a new track appear together', async () => {
+  const page = await open();
+  const result = await page.evaluate(`(async () => {
+    ${START}
+    const before = t.seen();
+    const stop = t.record();
+    // The players have moved on, but nothing for the new track is ready yet.
+    t.state({ track: { ...B, artwork: { state: 'pending', url: null } }, session: { position: 0 } });
+    await t.sleep(400);
+    const waiting = t.seen();
+    t.lyrics('b', t.lines(['bravo one', 'bravo two']));
+    t.state({ track: B, session: { position: 0 } });
+    await t.sleep(900);
+    return { before, waiting, after: t.seen(), frames: stop(), a: A.artwork.url, b: B.artwork.url };
+  })()`);
+  assert.deepEqual([result.before.title, result.before.art, result.before.firstLine], ['Song A', result.a, 'alpha one']);
+  assert.deepEqual([result.waiting.title, result.waiting.art, result.waiting.firstLine], ['Song A', result.a, 'alpha one'], 'the old track stays whole while the new one loads');
+  assert.deepEqual([result.after.title, result.after.artist, result.after.art, result.after.firstLine], ['Song B', 'Artist B', result.b, 'bravo one']);
+  assert.equal(result.after.sheets, 1, 'the old lyrics are gone');
+  for (const seen of result.frames) {
+    assert.ok(!(seen.title === 'Song B' && seen.art === result.a), 'the old cover is never shown under the new title');
+    assert.ok(!(seen.title === 'Song B' && seen.firstLine === 'alpha one'), 'the old lyrics are never shown under the new title');
+  }
+  await done(page);
+});
+
+test('a slow track is shown at the deadline; "searching" appears only for a real search', async () => {
+  const page = await open();
+  const result = await page.evaluate(`(async () => {
+    ${START}
+    const C = t.track('C');
+    t.state({ track: C, session: { position: 0 } });
+    await t.sleep(1100);
+    const held = t.seen();
+    await t.sleep(700);
+    const committed = t.seen();
+    await t.sleep(700);
+    const searching = t.seen();
+    t.lyrics('c', t.lines(['charlie one']));
+    await t.sleep(700);
+    return { held, committed, searching, late: t.seen() };
+  })()`);
+  assert.equal(result.held.title, 'Song A', 'still waiting before the deadline');
+  assert.equal(result.committed.title, 'Song C');
+  assert.equal(result.committed.art, null, 'no cover is better than the previous cover');
+  assert.equal(result.committed.firstLine, null);
+  assert.equal(result.committed.status, null, 'no "searching" flash right after the change');
+  assert.match(result.searching.status, /Searching for lyrics/);
+  assert.equal(result.late.firstLine, 'charlie one');
+  assert.equal(result.late.status, null);
+  await done(page);
+});
+
+test('translations arrive in reserved space: no line moves and nothing is rebuilt', async () => {
+  const page = await open();
+  const result = await page.evaluate(`(async () => {
+    const A = t.track('A');
+    const entries = t.lines(['first line here', 'second line here', 'third line here', 'fourth line here']);
+    t.lyrics('a', entries, { translation: { state: 'pending', lines: [] } });
+    t.state({ track: A, session: { position: 6, state: 'paused', control_state: 'paused' }, settings: { sync_offset: 0, translation: true } });
+    await t.sleep(900);
+    const sheet = t.q('.sheet');
+    const tops = () => t.all('.line').map((line) => line.getBoundingClientRect().top);
+    const before = tops();
+    t.push({ type: 'translation', key: 'a', state: 'pending', lines: [[1, 'другий рядок тут']] });
+    await t.sleep(500);
+    const partly = tops();
+    t.push({ type: 'translation', key: 'a', state: 'ready', lines: [[0, 'перший'], [2, 'третій'], [3, 'четвертий дуже довгий рядок перекладу який не влазить у ширину екрана ніяк взагалі']] });
+    await t.sleep(600);
+    const rows = t.all('.translation');
+    return {
+      before, partly, after: tops(), same: t.q('.sheet') === sheet,
+      texts: rows.map((row) => row.textContent),
+      opacity: rows.map((row) => getComputedStyle(row).opacity),
+      fits: rows.every((row) => row.scrollWidth <= row.clientWidth + 1),
+      active: t.seen().active,
+    };
+  })()`);
+  const moved = (now) => Math.max(...now.map((top, index) => Math.abs(top - result.before[index])));
+  assert.ok(moved(result.partly) < 0.5, `a translated line does not push the others (moved ${moved(result.partly)} px)`);
+  assert.ok(moved(result.after) < 0.5, `lines stay where they were (moved ${moved(result.after)} px)`);
+  assert.ok(result.same, 'the lyrics element is updated in place');
+  assert.equal(result.texts[1], 'другий рядок тут');
+  assert.deepEqual(result.opacity, ['1', '1', '1', '1']);
+  assert.ok(result.fits, 'a long translation is scaled to one row');
+  assert.equal(result.active, 'second line here');
+  await done(page);
+});
+
+test('the highlighted line follows the music without new messages', async () => {
+  const page = await open();
+  const result = await page.evaluate(`(async () => {
+    const A = t.track('A');
+    t.lyrics('a', [{ t: 1, x: 'one' }, { t: 3, x: 'two' }, { t: 5, x: 'three' }]);
+    t.state({ track: A, session: { position: 2.2 } });
+    await t.sleep(650);
+    const first = t.seen().active;
+    const sheet = t.q('.sheet');
+    await t.sleep(600);
+    const second = t.seen().active;
+    await t.sleep(2000);
+    return { first, second, third: t.seen().active, same: t.q('.sheet') === sheet, elapsed: t.q('.elapsed').textContent };
+  })()`);
+  assert.deepEqual([result.first, result.second, result.third], ['one', 'two', 'three']);
+  assert.ok(result.same);
+  assert.equal(result.elapsed, '0:05');
+  await done(page);
+});
+
+test('the shared sync offset shifts the lyrics; the card option is only a fallback', async () => {
+  const page = await open('offset=10');
+  const result = await page.evaluate(`(async () => {
+    t.lyrics('a', [{ t: 1, x: 'one' }, { t: 3, x: 'two' }, { t: 13, x: 'three' }]);
+    t.state({ track: t.track('A'), session: { position: 3.5, state: 'paused', control_state: 'paused' }, settings: { sync_offset: null } });
+    await t.sleep(700);
+    const fallback = t.seen().active;
+    t.state({ track: t.track('A'), session: { position: 3.5, state: 'paused', control_state: 'paused' }, settings: { sync_offset: 0 } });
+    await t.sleep(300);
+    return { fallback, shared: t.seen().active };
+  })()`);
+  assert.equal(result.fallback, 'three', 'card offset of 10 s applies while no shared offset exists');
+  assert.equal(result.shared, 'two', 'a shared offset of 0 wins');
+  await done(page);
+});
+
+test('volume: the number changes on every press and the latest value is sent', async () => {
+  const page = await open();
+  const result = await page.evaluate(`(async () => {
+    t.state({ track: t.track('A'), session: { volume_level: 0.2399 } });
+    await t.sleep(600);
+    const plus = t.q('[data-command="volume_up"]');
+    const shown = [];
+    for (let press = 0; press < 3; press++) { plus.click(); shown.push(t.seen().volume); }
+    await t.sleep(100);
+    const sent = t.calls.filter((call) => call.service === 'volume_set').map((call) => [call.data.entity_id, call.data.volume_level]);
+    // Home Assistant echoes the first request while the hold is on
+    t.state({ track: t.track('A'), session: { volume_level: 0.27 } });
+    await t.sleep(100);
+    const duringHold = t.seen().volume;
+    t.q('[data-command="volume_down"]').click();
+    const down = t.seen().volume;
+    // a track change must not reset the indicator
+    t.lyrics('b', t.lines(['x']));
+    t.state({ track: t.track('B'), session: { volume_level: 0.30 } });
+    await t.sleep(400);
+    return { shown, sent, duringHold, down, afterTrack: t.seen().volume, sign: t.q('.volume-sign').textContent };
+  })()`);
+  assert.deepEqual(result.shown, ['27', '30', '33'], 'each press shows immediately');
+  assert.deepEqual(result.sent, [['media_player.control', 0.27], ['media_player.control', 0.33]]);
+  assert.equal(result.duringHold, '33');
+  assert.equal(result.down, '30');
+  assert.equal(result.sign, '−');
+  assert.equal(result.afterTrack, '30', 'the indicator survives a track change');
+  await done(page);
+});
+
+test('buttons command the control player; a tap on a line seeks the source', async () => {
+  const page = await open();
+  const result = await page.evaluate(`(async () => {
+    t.lyrics('a', t.lines(['one', 'two', 'three']));
+    t.state({ track: t.track('A'), session: { position: 1.5 }, settings: { sync_offset: 0.5 } });
+    await t.sleep(700);
+    const icon = t.q('.play ha-icon').getAttribute('icon');
+    t.q('[data-command="media_next_track"]').click();
+    t.q('[data-command="media_play_pause"]').click();
+    t.all('.line')[2].click();
+    const active = t.seen().active;
+    await t.sleep(50);
+    const cursor = getComputedStyle(t.all('.line')[2]).cursor;
+    // a player that cannot seek ignores the tap
+    t.state({ track: t.track('A'), session: { position: 1.5, can: { play: true, pause: true, previous: false, next: true, volume_set: true, volume_step: false, seek: false } }, settings: { sync_offset: 0.5 } });
+    await t.sleep(200);
+    t.all('.line')[0].click();
+    await t.sleep(50);
+    return {
+      icon, active, cursor,
+      calls: t.calls.map((call) => [call.service, call.data.entity_id, call.data.seek_position]),
+      previousDisabled: t.q('[data-command="media_previous_track"]').disabled,
+      label: t.q('.play').getAttribute('aria-label'),
+    };
+  })()`);
+  assert.equal(result.icon, 'mdi:pause');
+  assert.equal(result.label, 'Pause');
+  assert.deepEqual(result.calls, [
+    ['media_next_track', 'media_player.control', null],
+    ['media_play_pause', 'media_player.control', null],
+    ['media_seek', 'media_player.source', 8.5],
+  ]);
+  assert.equal(result.active, 'three', 'the tapped line is highlighted at once');
+  assert.equal(result.cursor, 'pointer');
+  assert.ok(result.previousDisabled);
+  await done(page);
+});
+
+for (const [theme, line, background] of [['dark', 'rgb(56, 56, 56)', 'rgb(0, 0, 0)'], ['light', 'rgb(218, 220, 224)', 'rgb(255, 255, 255)']]) {
+  test(`${theme}: lyrics fill their section, one line divides the screen, only the left side has an inset`, async () => {
+    const page = await open(`theme=${theme}`);
+    const result = await page.evaluate(`(async () => {
+      t.lyrics('a', t.lines(['one two three four', 'five six', 'seven']));
+      t.state({ track: t.track('A'), session: { position: 6, state: 'paused', control_state: 'paused' } });
+      await t.sleep(800);
+      const stage = t.q('.stage').getBoundingClientRect();
+      const lyrics = t.q('.lyrics');
+      const style = getComputedStyle(lyrics);
+      const box = lyrics.getBoundingClientRect();
+      const lines = t.q('.lines').getBoundingClientRect();
+      const rows = t.all('.row').map((row) => row.getBoundingClientRect());
+      return {
+        stage: [stage.top, stage.height, innerHeight - stage.bottom],
+        border: [style.borderLeftWidth, style.borderLeftColor, style.borderRightWidth, style.borderTopWidth, style.borderBottomWidth],
+        radius: style.borderTopLeftRadius, padding: style.padding, shadow: style.boxShadow,
+        background: getComputedStyle(t.q('.stage')).backgroundColor,
+        lyricsBox: [Math.round(box.top), Math.round(innerHeight - box.bottom), Math.round(innerWidth - box.right)],
+        insetLeft: Math.round(lines.left - box.left - 1), insetRight: Math.round(box.right - lines.right),
+        widest: Math.round(Math.max(...rows.map((row) => row.width))), available: Math.round(lines.width),
+        fades: t.all('.fade').map((fade) => [Math.round(fade.getBoundingClientRect().height), getComputedStyle(fade).backgroundImage.includes('gradient')]),
+        host: getComputedStyle(t.card).backgroundColor,
+      };
+    })()`);
+    assert.deepEqual(result.stage, [0, 600, 0], 'the panel fills the screen exactly');
+    assert.deepEqual(result.border, ['1px', line, '0px', '0px', '0px']);
+    assert.equal(result.radius, '0px');
+    assert.equal(result.padding, '0px');
+    assert.equal(result.shadow, 'none');
+    assert.equal(result.background, background);
+    assert.equal(result.host, background, 'nothing lighter can show around the panel');
+    assert.deepEqual(result.lyricsBox, [0, 0, 0]);
+    assert.equal(result.insetLeft, 8);
+    assert.equal(result.insetRight, 0);
+    assert.ok(result.widest <= result.available + 1 && result.widest > result.available * 0.9, `rows fill the width (${result.widest} of ${result.available})`);
+    assert.deepEqual(result.fades, [[54, true], [54, true]], 'a short soft shadow at the top and bottom');
+    await done(page);
+  });
+}
+
+test('a zone card subscribes to the zone, reports regularly and tells the server about itself', async () => {
+  const page = await open('zone=1&report=150');
+  const result = await page.evaluate(`(async () => {
+    t.lyrics('a', t.lines(['one']));
+    t.state({ track: t.track('A') });
+    await t.sleep(700);
+    const subscription = t.connection.subscriptions[0].message;
+    const reports = t.connection.reports.slice();
+    // a different server version is reported back, and an ordinary browser is not reloaded
+    t.push({ type: 'state', version: '99.0.0', now: Date.now() / 1000, session: null, track: null, next: null, settings: {} });
+    await t.sleep(400);
+    const reported = t.connection.reports.flatMap((report) => report.errors || []);
+    t.card.remove();
+    await t.sleep(50);
+    const count = t.connection.reports.length;
+    await t.sleep(400);
+    return { subscription, reports, reported, closed: t.connection.subscriptions[0].closed, stopped: t.connection.reports.length === count, version: t.VERSION };
+  })()`);
+  assert.equal(result.subscription.type, 'nest_lyric_panel/subscribe');
+  assert.equal(result.subscription.target, 'sensor.kitchen_cast_status', 'a zone takes priority over the single player');
+  assert.match(result.subscription.client_id, /^[0-9a-f]{24}$/);
+  assert.equal(result.subscription.client.version, result.version);
+  assert.deepEqual(result.subscription.client.viewport, [1024, 600]);
+  assert.ok(result.reports.length >= 3, 'heartbeats are sent');
+  assert.equal(result.reports[1].type, 'nest_lyric_panel/report');
+  assert.equal(result.reports[1].client_id, result.subscription.client_id);
+  assert.equal(result.reports.at(-1).track, 'a');
+  assert.match(result.reported.join(' '), /99\.0\.0/, 'a version difference is reported to the server');
+  assert.ok(result.closed && result.stopped, 'a removed card unsubscribes and stops reporting');
+  await done(page);
+});
+
+test('status texts, problems badge and the stopped state', async () => {
+  const page = await open('lang=uk');
+  const result = await page.evaluate(`(async () => {
+    t.push({ type: 'lyrics', key: 'a', status: 'not_found' });
+    t.state({ track: t.track('A') });
+    await t.sleep(700);
+    const missing = t.seen();
+    t.lyrics('a', [{ x: 'plain one' }, { x: '' }, { x: 'plain two' }], { synced: false, note: { code: 'duration_mismatch', delta: 4 }, translation: { state: 'error', lines: [] } });
+    await t.sleep(700);
+    const plain = { ...t.seen(), unsynced: Boolean(t.q('.sheet.unsynced')), fadesHidden: t.all('.fade').every((fade) => getComputedStyle(fade).display === 'none') };
+    t.push({ type: 'state', version: t.VERSION, now: Date.now() / 1000, session: null, track: null, next: null, settings: {} });
+    await t.sleep(500);
+    return { missing, plain, stopped: t.seen(), progress: getComputedStyle(t.q('.progress')).display, disabled: t.all('.controls button').every((button) => button.disabled) };
+  })()`);
+  assert.match(result.missing.status, /Лірику не знайдено/);
+  assert.ok(result.plain.unsynced && result.plain.fadesHidden);
+  assert.equal(result.plain.firstLine, 'plain one');
+  assert.equal(result.plain.badge, 'Без синхронізації: різниця 4.0 с · Переклад недоступний');
+  assert.deepEqual([result.stopped.title, result.stopped.art, result.stopped.sheets], ['', null, 0], 'nothing is left on screen when playback ends');
+  assert.equal(result.progress, 'none');
+  assert.ok(result.disabled);
+  await done(page);
+});
+
+test('layouts: automatic by width, the lyrics-only card, and the editor form', async () => {
+  const page = await open('mode=auto', { width: 1400, height: 800 });
+  const wide = await page.evaluate(`(async () => { t.state({ track: t.track('A') }); await t.sleep(400); return t.q('.stage').dataset.layout; })()`);
+  await page.resize(700, 500);
+  await sleep(300);
+  const compact = await page.evaluate(`t.q('.stage').dataset.layout`);
+  await page.resize(420, 500);
+  await sleep(300);
+  const column = await page.evaluate(`[t.q('.stage').dataset.layout, getComputedStyle(t.q('.side')).display, t.q('.stage').style.height]`);
+  const form = await page.evaluate(`(() => {
+    const names = (schema) => schema.map((field) => field.schema ? [field.name, field.type, names(field.schema)] : field.name);
+    const display = customElements.get('nest-lyric-display').getConfigForm();
+    const lyrics = customElements.get('nest-lyric-panel-card').getConfigForm();
+    let rejected = false;
+    try { display.assertConfig({ lyrics: 'x' }); } catch (error) { rejected = true; }
+    display.assertConfig({ entity: 'media_player.a', lyrics: { show_mode: false } });
+    return { display: names(display.schema), lyrics: names(lyrics.schema), label: display.computeLabel({ name: 'theme' }), rejected,
+      grid: [customElements.get('nest-lyric-display').prototype.getGridOptions(), customElements.get('nest-lyric-display').getStubConfig({}, ['light.a', 'media_player.b'])] };
+  })()`);
+  assert.equal(wide, 'wide');
+  assert.equal(compact, 'compact');
+  assert.deepEqual(column, ['column', 'none', '320px']);
+  assert.deepEqual(form.display, ['zone_entity', 'entity', ['', 'grid', ['display_mode', 'theme']], 'card_height', ['lyrics', 'expandable', ['language', 'show_mode']]]);
+  assert.deepEqual(form.lyrics, ['entity', ['', 'grid', ['display_mode', 'theme']], 'card_height', 'language', 'show_mode']);
+  assert.equal(form.label, 'Theme');
+  assert.ok(form.rejected);
+  assert.deepEqual(form.grid, [{ columns: 12, rows: 'auto', min_columns: 6 }, { entity: 'media_player.b' }]);
+  await done(page);
+
+  const lyricsOnly = await open('tag=nest-lyric-panel-card&mode=&width=400');
+  const card = await lyricsOnly.evaluate(`(async () => {
+    t.lyrics('a', t.lines(['one', 'two']));
+    t.state({ track: t.track('A'), session: { position: 2, state: 'paused', control_state: 'paused' } });
+    await t.sleep(700);
+    const invalid = (config, tag) => { try { document.createElement(tag).setConfig(config); return false; } catch (error) { return true; } };
+    return {
+      layout: t.q('.stage').dataset.layout, side: getComputedStyle(t.q('.side')).display, height: t.q('.stage').getBoundingClientRect().height,
+      radius: getComputedStyle(t.q('.lyrics')).borderTopLeftRadius, target: t.connection.subscriptions[0].message.target, line: t.seen().active,
+      invalid: [invalid({}, 'nest-lyric-display'), invalid({ zone_entity: 'sensor.x' }, 'nest-lyric-panel-card'), invalid({ zone_entity: 'sensor.x' }, 'nest-lyric-display')],
+    };
+  })()`);
+  assert.deepEqual([card.layout, card.side, card.height, card.target, card.line], ['column', 'none', 320, 'media_player.single', 'one']);
+  assert.notEqual(card.radius, '0px', 'the column card keeps its card look');
+  assert.deepEqual(card.invalid, [true, true, false]);
+  await done(lyricsOnly);
+});
+
+test('with reduced motion the track still changes', async () => {
+  const page = await open();
+  await page.emulateReducedMotion(true);
+  const result = await page.evaluate(`(async () => {
+    ${START}
+    t.lyrics('b', t.lines(['bravo one']));
+    t.state({ track: t.track('B'), session: { position: 0 } });
+    await t.sleep(700);
+    return t.seen();
+  })()`);
+  assert.deepEqual([result.title, result.firstLine, result.sheets], ['Song B', 'bravo one', 1]);
+  await done(page);
+});
+
+test('a Cast screen with an outdated card reloads itself once', async () => {
+  const cast = 'Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36 CrKey/1.56.500000';
+  const page = await open('', undefined, { userAgent: cast });
+  const idle = `t.push({ type: 'state', version: '99.0.0', now: Date.now() / 1000, session: null, track: null, next: null, settings: {} })`;
+  const outdated = `t.state({ version: '99.0.0' })`;
+  await page.evaluate(`(() => { window.marker = 'first load'; ${idle}; })()`);
+  await sleep(1200);
+  assert.equal(await page.evaluate('window.marker'), 'first load', 'an idle screen is left alone: nothing would show the panel again');
+  await page.evaluate(outdated);
+  await sleep(1500);
+  for (let attempt = 0; attempt < 50 && !(await page.evaluate('window.ready === true')); attempt++) await sleep(50);
+  assert.equal(await page.evaluate('window.marker === undefined'), true, 'the page was loaded again once music plays');
+  await page.evaluate(`(() => { window.marker = 'second load'; ${outdated}; })()`);
+  await sleep(1200);
+  assert.equal(await page.evaluate('window.marker'), 'second load', 'it does not reload in a loop when the versions still differ');
+  await page.close();
+});

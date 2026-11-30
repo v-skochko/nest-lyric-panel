@@ -1,0 +1,69 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Nest Lyric Panel demo</title>
+<style>html,body{margin:0;height:100%;background:#fafafa}</style>
+<script type="module">
+import '../../custom_components/nest_lyric_panel/frontend/nest-lyric-display.js';
+import { VERSION } from '../../custom_components/nest_lyric_panel/frontend/src/version.js';
+import { cover, createHass, stateMessage } from './fake-hass.js';
+
+// ?theme=dark|light &mode=auto|compact|wide|column &scene=synced|plain|searching|notfound|untranslated &at=seconds
+const query = new URLSearchParams(location.search);
+const theme = query.get('theme') || 'dark';
+const scene = query.get('scene') || 'synced';
+const at = Number(query.get('at') || 34);
+
+const LINES = [
+  [8, 'A longer first line to show how wrapping works', 'Довший перший рядок, щоб показати перенесення'],
+  [14, 'A second, shorter line', 'Другий, коротший рядок'],
+  [19, 'Short', 'Коротко'],
+  [24, 'This row is long enough to be split into two balanced rows', 'Цей рядок достатньо довгий, щоб поділитися на два'],
+  [30, 'Every line keeps room for its translation', 'Кожен рядок має місце для перекладу'],
+  [36, 'Two words', 'Два слова'],
+  [41, 'The highlighted line stays in the middle of the screen', 'Підсвічений рядок лишається посередині екрана'],
+  [47, 'Another short one', 'Ще один короткий'],
+  [53, 'Lines above and below fade into the soft shadow', 'Рядки вище й нижче ховаються в м’яку тінь'],
+  [60, '', ''],
+  [66, 'A longer first line to show how wrapping works', 'Довший перший рядок, щоб показати перенесення'],
+];
+
+const card = document.createElement(query.get('card') === 'lyrics' ? 'nest-lyric-panel-card' : 'nest-lyric-display');
+const { hass, connection } = createHass({ language: query.get('lang') || 'uk', version: VERSION });
+const config = { entity: 'media_player.demo', theme, display_mode: query.get('mode') || 'auto' };
+if (query.get('height')) config.card_height = query.get('height');
+card.setConfig(config);
+card.hass = hass;
+if (query.get('width')) {
+  card.style.cssText = `display:block;width:${query.get('width')}px;margin:16px`;
+}
+document.body.append(card);
+window.demo = { card, connection };
+
+const track = { key: 'demo artist|demo track', title: 'Demo Track', artist: 'Demo Artist', album: 'Demo Album', artwork: { state: 'ready', url: cover('D', '#3b5b6d') } };
+const translated = scene !== 'untranslated';
+const lyrics = { type: 'lyrics', key: track.key };
+if (scene === 'searching') Object.assign(lyrics, { status: 'searching' });
+else if (scene === 'notfound') Object.assign(lyrics, { status: 'not_found' });
+else if (scene === 'plain') {
+  Object.assign(lyrics, {
+    status: 'found', synced: false, note: { code: 'duration_mismatch', delta: 6.2 },
+    lines: [...LINES, ...LINES, ...LINES].map(([, text]) => ({ x: text })),
+    translation: { state: 'off', lines: [] },
+  });
+} else {
+  Object.assign(lyrics, {
+    status: 'found', synced: true, note: null,
+    lines: LINES.map(([time, text]) => ({ t: time, x: text })),
+    translation: translated ? { state: 'ready', lines: LINES.map(([, , text], index) => [index, text]).filter(([, text]) => text) } : { state: 'off', lines: [] },
+  });
+}
+
+queueMicrotask(() => {
+  connection.push(lyrics);
+  connection.push(stateMessage(VERSION, {
+    track,
+    session: { position: at, position_at: Date.now() / 1000, state: query.get('paused') ? 'paused' : 'playing', control_state: query.get('paused') ? 'paused' : 'playing', duration: 246 },
+    settings: { sync_offset: 0, translation: translated },
+  }));
+});
+</script>

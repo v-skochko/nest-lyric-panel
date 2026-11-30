@@ -1,36 +1,63 @@
 # Technical reference
 
-This page contains advanced card options, API details and development commands. For installation, see the [README](../README.md).
+This page contains advanced card options, how the integration works inside, and development commands. For installation, see the [README](../README.md).
 
-## Options
+## Shared options
 
-Shared lyric options are available under **Settings → Devices & services → Nest Lyric Panel → Configure**. Changes trigger a refresh of connected lyrics cards:
+Shared lyric options are available under **Settings → Devices & services → Nest Lyric Panel → Configure**. A change is applied to the track that is playing:
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| Synchronization offset | 0 seconds | Global adjustment applied to all lyrics cards; positive values advance highlighting. |
+| Synchronization offset | 0 seconds | Adjustment applied to all lyrics cards; positive values advance highlighting. |
 | Translation endpoint URL | empty | Optional HTTP(S) URL, without embedded credentials; blank disables translation. |
 | Maximum duration difference | 2 seconds | Timed lyrics are treated as unsynchronized if durations differ by more than this. |
-| Lyrics and translation cache duration | 60 minutes | Shared in-memory cache; 0 disables effective caching. Partial translations are reused while cached. |
+| Lyrics and translation cache duration | 60 minutes | Shared in-memory cache; 0 disables effective caching. |
 
-The optional endpoint must accept a POST body like `{"q":["Hello"],"source":"en","format":"text"}` and return `{"translatedText":["Привіт"]}`. Only English-language lyrics are sent for translation; the server determines the target language. Servers requiring a target field need an adapter. Settings changes notify connected cards to re-evaluate the current track.
+The optional endpoint must accept a POST body like `{"q":["Hello"],"source":"en","format":"text"}` and return `{"translatedText":["Привіт"]}`. Only English-language lyrics are sent for translation; the server determines the target language. Servers requiring a target field need an adapter.
 
-The universal display card has a visual editor with a Cast zone or a standalone player as its source. Cast zones supply the active player and the optional YouTube control player. Its nested lyrics component is also available as a standalone card. Card options:
+## Card options
+
+The display card (`custom:nest-lyric-display`) shows cover, controls and lyrics. Its lyrics part is also available alone (`custom:nest-lyric-panel-card`). Both have a visual editor.
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `entity` | required | Media player entity ID. |
-| `language` | HA interface language | `en` or `uk`; other languages fall back to English. |
-| `card_height` | `320px` | Positive height in `px`, `%`, or `vh`. |
-| `display_mode` | `auto` | `auto`, `column`, `compact`, or `wide`; set on the display card. |
-| `sync_offset` | legacy | Retained for existing cards until a global synchronization offset is configured. |
-| `show_mode` | true | Show the debug mode indicator. |
+| `zone_entity` | — | Status sensor of a Cast zone. Takes priority over `entity`. Display card only. |
+| `entity` | — | Media player entity ID. One of `zone_entity` and `entity` is required. |
+| `display_mode` | `auto` | `auto`, `column`, `compact`, or `wide`. The lyrics-only card is always a column. |
 | `theme` | `light` | Set to `dark` for a black background; independent of the Home Assistant theme. |
+| `card_height` | `320px` | Height in column layout, in `px`, `%`, or `vh`. |
+| `lyrics.language` | HA interface language | `en` or `uk`; other languages fall back to English. |
+| `lyrics.show_mode` | true | Show a small note when lyrics cannot be synchronized or a source is unavailable. |
+| `lyrics.sync_offset` | 0 | Legacy. Used only until a shared synchronization offset is saved. |
 
+On the lyrics-only card the three `lyrics.*` options are written at the top level.
 
-In `auto`, a ResizeObserver tracks the card container rather than the viewport: widths below 600 CSS px use `column`, 600–1124 use `compact`, and wider containers use `wide`. Manual selection overrides these thresholds. `column` hides the artwork, player information and controls; the other layouts show them. The resolved layout controls typography, wrapping and spacing. In column layout unsynchronized lyrics use one column; full display layouts use two. These initial thresholds should be checked on actual displays.
+In `auto`, the card follows the width of its container rather than the viewport: below 600 CSS px it uses `column`, 600–1124 `compact`, and wider containers `wide`. `column` shows the lyrics alone as an ordinary card. In `compact` and `wide` the card fills the screen below the header: the player on the left, the lyrics on the right, separated by one line.
 
-`sync_offset`, `language`, and `show_mode` belong under `lyrics` on the universal display card. `card_height` controls column height and defaults to `320px`. Previous `nest_style`, `fit_synced`, `font_size`, and `translation_font_size` settings are no longer used; remove them when migrating. The content-state indicator (synced, translated, etc.) is distinct from the display layout.
+## How it works
+
+Everything a screen shows is decided by the integration and sent as one snapshot. A card decides nothing about players; it draws what it is told.
+
+- **Session.** For a Cast zone, the zone chooses the *source*: the player whose track is the one being heard. When a control player (the amplifier) is configured it is the truth about what is audible, and the source is the playing session reporting the same track. Transport and volume commands go to the control player for YouTube sessions, otherwise to the source; seeking always goes to the source, because that is where the position comes from.
+- **Track.** A change of title or artist is held for a quarter of a second so that half-updated attributes are never shown. A large position reported before the change is ignored until the player reports again.
+- **Lyrics.** Looked up on [LRCLIB](https://lrclib.net/): first exactly (artist, title, album, duration), then with a cleaned title and the first performer, then as free text. The entry whose duration fits is preferred. When the duration arrives after the title, the lookup waits a second for it; a failing source is retried.
+- **Translation.** One background queue translates a whole track in small batches, starting at the line being sung. The current track overtakes tracks that are only being prepared.
+- **Next track.** If the source belongs to an integration with a queue (currently Music Assistant, see `queue.py`), lyrics, translation and cover of the next track are prepared while the current one plays.
+- **Covers.** The integration fetches cover images and serves them at `/api/nest_lyric_panel/artwork/<id>`. The address is unguessable and needs no sign-in, so a Cast page can load covers that exist only on plain HTTP, and can load the next cover in advance. A cover is published only for the track it belongs to.
+- **Delivery.** Card files are served under `/nest_lyric_panel/v/<version>/` and never change. The stable address `/nest_lyric_panel/nest-lyric-display.js` is a one-line module that is never cached and imports the current version. A Cast screen that still runs an older card reloads itself once.
+- **Screens.** Every card reports to the integration every 10 seconds: its version, browser, visibility, the track it shows and any errors. Diagnostics list all connected screens. The zone's status sensor has the attributes `screen` (`ok`, `silent`, `unknown`) and `screen_version`.
+
+## WebSocket API
+
+These commands are meant for the card; they are documented for people building their own screen.
+
+`nest_lyric_panel/subscribe` — fields `target` (a zone's status sensor or a media player), `client_id` (8–64 characters, unique per card instance) and optional `client` (`version`, `ua`, `viewport`). The result is `{"version", "report_seconds"}`; events follow:
+
+- `{"type": "state", "version", "now", "session", "track", "next", "settings"}` — `now` is the server time in seconds. `session` has `source`, `control`, `volume`, `seek`, `state`, `control_state`, `position`, `position_at`, `duration`, `volume_level`, `muted` and `can` (what the buttons may do). `track` has `key`, `title`, `artist`, `album` and `artwork` (`state` is `pending`, `ready` or `none`). `next` has `key`, `title`, `artist` and `artwork_url`.
+- `{"type": "lyrics", "key", "status"}` — `status` is `searching`, `found`, `not_found` or `error`. With `found`: `synced`, `note` (why lyrics are not synchronized), `source`, `lines` (`{"t": seconds, "x": text}`, without `t` when not synchronized) and `translation` (`state` is `off`, `pending`, `ready` or `error`; `lines` are `[index, text]` pairs).
+- `{"type": "translation", "key", "state", "lines"}` — more translated lines for the lyrics already sent.
+
+`nest_lyric_panel/report` — fields `client_id` and optional `visible`, `track`, `errors`. The result is `{"known", "version"}`; when `known` is false the server has restarted and the card subscribes again.
 
 ## Local translation server
 
@@ -43,30 +70,18 @@ docker compose up -d --build
 
 The port binds to loopback by default. If Home Assistant runs on another host, set `OPUS_BIND_ADDRESS` to the Docker host's LAN address and use that address with port 5002 in the translation endpoint URL. The server has **no authentication**; restrict it to a trusted network and never expose it to the internet. Model files may remain in the Docker volume after the container is removed.
 
-Language detection is deliberately simple: text containing non-ASCII letters is not sent to the English translator. It may misclassify other languages written without accented characters.
-
-## Modes and WebSocket API
-
-The integration exposes the following Home Assistant WebSocket commands; these are not Home Assistant sensor entities:
-
-- `nest_lyric_panel/lookup`: accepts `artist`, `title`, optional `album` and `duration`; returns `status`, lyrics, source and duration when available. `incomplete` means the source failed, not that lyrics were absent.
-- `nest_lyric_panel/mode`: accepts lookup status, text, timestamp presence and durations; returns one integer:
-  - `0`: lyrics not found.
-  - `1`: synchronized, English, translation configured.
-  - `2`: synchronized, original only.
-  - `3`: unsynchronized, English, translation configured.
-  - `4`: unsynchronized, original only.
-- `nest_lyric_panel/translate`: accepts up to four `text` lines and `full_text`; returns translated lines or `skipped`. Translation failures are reported as errors.
-
-Each client derives the mode for its own player and track. There is no single global Home Assistant helper, so two players may have different modes. Modes 1 and 3 describe translation eligibility/configuration, not a guarantee that the external translator is online.
-
 ## Development
 
+The card is plain JavaScript modules without a build step. Python tests run against a real Home Assistant core; card tests run in Node and in a headless Chrome.
+
 ```sh
-python3 -m unittest discover -s tests -v
-node --check custom_components/nest_lyric_panel/frontend/nest-lyric-panel.js
-CHROME=/path/to/chromium python3 tests/browser_check.py
-CHROME=/path/to/chromium python3 tests/display_browser_check.py
+python -m pip install -r requirements-test.txt
+python -m pytest
+node --test tests/js/
+node --test tests/browser/            # set CHROME to the browser if it is not found
+node tests/browser/screenshots.mjs out  # demo screenshots for both themes
 ```
+
+To release, set the same version in `manifest.json` and `frontend/src/version.js`, add a section to `CHANGELOG.md` and push a tag `vX.Y.Z`. The release workflow publishes the GitHub release.
 
 See [NOTICE.md](../NOTICE.md) and [LICENSE](../LICENSE) for licensing and attribution. Nest Lyric Panel is not affiliated with Home Assistant, Music Assistant, LRCLIB, or the model authors.

@@ -16,6 +16,14 @@
       "additional_player": {
         "default": "mdi:speaker"
       }
+    },
+    "switch": {
+      "screen_watchdog": {
+        "default": "mdi:monitor-eye"
+      },
+      "mute_before_cast": {
+        "default": "mdi:volume-mute"
+      }
     }
   }
 }

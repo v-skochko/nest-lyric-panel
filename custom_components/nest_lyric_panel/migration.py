@@ -1,6 +1,6 @@
 """Move newly created Cast subentries into the shared integration entry."""
 from homeassistant.helpers import device_registry as dr, entity_registry as er
-from . import DOMAIN
+from .const import DOMAIN
 
 
 def flatten_zones(hass, parent):
