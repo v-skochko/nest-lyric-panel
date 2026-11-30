@@ -148,11 +148,18 @@ async def test_the_dashboard_resource_is_created_updated_and_removed_by_the_inte
     assert old.urls == [other]
 
 
-async def test_the_stable_address_only_points_at_the_versioned_files(hass, hub):
+async def test_the_stable_address_registers_the_cards_and_loads_the_versioned_files_in_parallel(hass, hub):
     from homeassistant.components.http import KEY_HASS
 
     response = await frontend.EntryModuleView().get(SimpleNamespace())
-    assert response.text == f'import "/nest_lyric_panel/v/{VERSION}/nest-lyric-display.js";\n'
+    assert response.text == f'import "/nest_lyric_panel/v/{VERSION}/nest-lyric-display.js";\n', "before setup: the plain import"
+
+    frontend._shell = frontend.shell_module()
+    response = await frontend.EntryModuleView().get(SimpleNamespace())
+    body = response.text
+    assert f"const BASE = '/nest_lyric_panel/v/{VERSION}';" in body and "__" not in body.split("const started")[0].split("*/")[1]
+    assert '"nest-lyric-display.js", "src/clock.js"' in body and '"src/display-card.js"' in body, "every file is listed for parallel loading"
+    assert "customElements.define(tag, shell(view, lyricsOnly))" in body and "'nest-lyric-panel-card'" in body
     assert response.content_type == "text/javascript" and "no-store" in response.headers["Cache-Control"]
     assert frontend.EntryModuleView.extra_urls == ["/nest_lyric_panel/nest-lyric-panel.js", "/nest_lyric_panel/nest-lyric-editor.js"], "addresses cached by old screens still load the current card"
 

@@ -78,8 +78,11 @@ export async function launch() {
       socket.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
     });
 
-  /** Open a page. `init` is a script that runs in every new document before the page's own code; `userAgent` replaces the browser's. */
-  async function page(url, { width = 1024, height = 600, init = '', userAgent = '' } = {}) {
+  /**
+   * Open a page. `init` is a script that runs in every new document before the page's own code;
+   * `userAgent` replaces the browser's; `scale` is the pixel ratio of the screen.
+   */
+  async function page(url, { width = 1024, height = 600, init = '', userAgent = '', scale = 1 } = {}) {
     const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
     const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
     const problems = [];
@@ -97,7 +100,7 @@ export async function launch() {
     const call = (method, params) => send(method, params, sessionId);
     await call('Page.enable');
     await call('Runtime.enable');
-    await call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    await call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: false });
     const loaded = new Promise((resolve) => {
       const onLoad = (message) => {
         if (message.sessionId === sessionId && message.method === 'Page.loadEventFired') {

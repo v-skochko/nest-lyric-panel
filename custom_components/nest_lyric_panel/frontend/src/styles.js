@@ -2,7 +2,7 @@
 export const DISPLAY_CSS = `
 :host{display:block;height:100%;font-family:Roboto,Arial,sans-serif}
 .stage{--nlp-bg:#fff;--nlp-bg-rgb:255,255,255;--nlp-side:#f7f8fa;--nlp-text:#101114;--nlp-secondary:#34373b;--nlp-line:#dadce0;--nlp-name:#191b20;--nlp-muted:#5f6368;--nlp-track:#dfe2e6;--nlp-fill:#5f6368;--nlp-button:#e6e9ee;--nlp-blank:#e6e3dc;--nlp-blank2:#d6d2c8;
-  position:relative;box-sizing:border-box;display:grid;grid-template-columns:minmax(210px,34%) minmax(0,1fr);height:100%;min-height:0;overflow:hidden;background:var(--nlp-bg);color:var(--nlp-name)}
+  position:relative;box-sizing:border-box;display:grid;grid-template-columns:var(--side,34%) minmax(0,1fr);height:100%;min-height:0;overflow:hidden;background:var(--nlp-bg);color:var(--nlp-name)}
 .stage[data-theme=dark]{--nlp-bg:#000;--nlp-bg-rgb:0,0,0;--nlp-side:#0d0e10;--nlp-text:#fff;--nlp-secondary:#bcbcbc;--nlp-line:#383838;--nlp-name:#fff;--nlp-muted:#bcbcbc;--nlp-track:#333;--nlp-fill:#ddd;--nlp-button:#232528;--nlp-blank:#232427;--nlp-blank2:#303136;color-scheme:dark}
 
 /* Left section: the cover, names, progress, controls.
@@ -31,6 +31,7 @@ export const DISPLAY_CSS = `
 .controls button.play{width:5.4em;height:5.4em;background:var(--nlp-name);color:var(--nlp-side)}
 .controls button:disabled{opacity:.35;cursor:default}
 .controls button:active{transform:scale(.9)}
+.stage.no-controls .controls{display:none}
 .controls ha-icon{--mdc-icon-size:2.4em}
 .controls button.play ha-icon{--mdc-icon-size:3em}
 
@@ -38,11 +39,10 @@ export const DISPLAY_CSS = `
 .lyrics{min-width:0;min-height:0;overflow:hidden;border-left:1px solid var(--nlp-line)}
 .lyrics-body{height:100%}
 
-.stage[data-layout=compact]{grid-template-columns:minmax(130px,34%) minmax(0,1fr)}
-
-/* Plain cover: the picture alone, as wide as the section and flush with the top of the screen */
+/* Plain cover: the picture alone. It is exactly as wide as the section, so it touches the top,
+   the left edge and the dividing line; the section's width is chosen so that the rest fits below. */
 .stage[data-cover=plain] .side{padding-top:0}
-.stage[data-cover=plain] .art-box{align-self:flex-start;width:min(100%,calc(var(--h,100vh) - 23.6em));height:auto;aspect-ratio:1;margin-bottom:.8em;background:radial-gradient(circle closest-side,#8d9096 8%,#0d0d0d 8.6% 31%,#0006 31.6% 33%,#0000 33.6%),linear-gradient(135deg,var(--nlp-blank2),var(--nlp-blank))}
+.stage[data-cover=plain] .art-box{width:100%;height:auto;aspect-ratio:1;margin-bottom:.8em;background:radial-gradient(circle closest-side,#8d9096 8%,#0d0d0d 8.6% 31%,#0006 31.6% 33%,#0000 33.6%),linear-gradient(135deg,var(--nlp-blank2),var(--nlp-blank))}
 .art{display:block;width:100%;height:100%;object-fit:cover}
 .art[hidden]{display:none}
 

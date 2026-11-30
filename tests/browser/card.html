@@ -16,6 +16,7 @@ const config = { entity: 'media_player.single', theme: query.get('theme') || 'da
 const mode = query.has('mode') ? query.get('mode') : 'compact';
 if (mode) config.display_mode = mode;
 if (query.get('cover')) config.cover_style = query.get('cover');
+if (query.get('controls')) config.controls = query.get('controls');
 if (query.get('zone')) config.zone_entity = 'sensor.kitchen_cast_status';
 // "flat" writes lyric options the way the editor does since 0.13; without it, the older nested form.
 if (query.get('offset') && query.get('flat')) config.sync_offset = Number(query.get('offset'));
@@ -37,6 +38,15 @@ window.t = {
     const canvas = root.querySelector('.cover');
     const scale = canvas.width / 398;
     return Array.from(canvas.getContext('2d').getImageData(Math.round((x + 30) * scale), Math.round((y + 30) * scale), 1, 1).data);
+  },
+  /** The brightest pixel of a part of the cover canvas, in the units of the 338 px cover box. */
+  brightest(x, y, width, height) {
+    const canvas = root.querySelector('.cover');
+    const scale = canvas.width / 398;
+    const data = canvas.getContext('2d').getImageData(Math.round((x + 30) * scale), Math.round((y + 30) * scale), Math.round(width * scale), Math.round(height * scale)).data;
+    let most = 0;
+    for (let index = 0; index < data.length; index += 4) most = Math.max(most, (Math.max(data[index], data[index + 1], data[index + 2]) * data[index + 3]) / 255);
+    return Math.round(most);
   },
   /** Where the blocks of the left section are: [top, height] of each. */
   blocks: () => Object.fromEntries(['.art-box', '.now-playing', '.album', '.progress', '.controls'].map((selector) => {

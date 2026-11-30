@@ -95,6 +95,24 @@ class LyricsService:
         return {"cached_tracks": len(self._cache), "in_flight": len(self._inflight)}
 
 
+def _device_details(info: dict[str, Any]) -> dict[str, Any]:
+    """The few facts a card reports about its screen, checked before they are kept."""
+    details: dict[str, Any] = {}
+    ratio = info.get("pixel_ratio")
+    if isinstance(ratio, (int, float)) and 0 < ratio < 16:
+        details["pixel_ratio"] = round(float(ratio), 2)
+    if info.get("pointer") in ("none", "coarse", "fine"):
+        details["pointer"] = info["pointer"]
+    touch = info.get("touch_points")
+    if isinstance(touch, int) and 0 <= touch < 100:
+        details["touch_points"] = touch
+    load = info.get("load_ms")
+    if isinstance(load, list) and len(load) == 2 and all(isinstance(value, (int, float)) and 0 <= value < 600000 for value in load):
+        # Milliseconds since the page started: when the card's first file ran, and when the card was ready.
+        details["load_ms"] = [round(load[0]), round(load[1])]
+    return details
+
+
 @dataclass(slots=True)
 class ScreenClient:
     """One card instance that is connected right now."""
@@ -108,6 +126,8 @@ class ScreenClient:
     connected_at: float
     last_seen: float
     viewport: list[int] | None = None
+    # What the screen said about itself: pixel ratio, pointer, touch points, load time.
+    device: dict[str, Any] = field(default_factory=dict)
     visible: bool | None = None
     track: str | None = None
     reports: int = 0
@@ -123,6 +143,7 @@ class ScreenClient:
             "connected_seconds": round(time.monotonic() - self.connected_at),
             "silent_seconds": round(time.monotonic() - self.last_seen, 1),
             "viewport": self.viewport,
+            **self.device,
             "visible": self.visible,
             "track": self.track,
             "reports": self.reports,
@@ -363,6 +384,7 @@ class PanelHub:
         viewport = info.get("viewport")
         if isinstance(viewport, list) and len(viewport) == 2:
             client.viewport = [int(viewport[0]), int(viewport[1])]
+        client.device = _device_details(info)
         self.clients[client_id] = client
         self._touch(client)
         return client

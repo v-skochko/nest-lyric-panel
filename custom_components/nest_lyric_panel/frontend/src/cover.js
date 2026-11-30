@@ -148,12 +148,17 @@ function pattern(context, texture, scale) {
   return fill;
 }
 
-let wearLayer = null;
+const paperLayers = new Map();
 
-/** Scuffed edges, the ring a record leaves, and paper grain: built once per size, then reused. */
-function wear(size, scale) {
+/**
+ * Worn paper, built once per size and then reused.
+ * "wear" is for the cover on top: scuffed edges, the ring a record leaves and grain.
+ * "edges" is the scuffed edges alone, for the sleeves behind it.
+ */
+function paper(kind, size, scale) {
   const pixels = Math.round(size * scale);
-  if (wearLayer && wearLayer.width === pixels && wearLayer.ready === texturesReady) return wearLayer;
+  const cached = paperLayers.get(kind);
+  if (cached && cached.width === pixels && cached.ready === texturesReady) return cached;
   const layer = document.createElement('canvas');
   layer.width = pixels;
   layer.height = pixels;
@@ -165,24 +170,26 @@ function wear(size, scale) {
     context.fillStyle = linear(context, x0, y0, x1, y1, edge);
     context.fillRect(0, 0, size, size);
   }
-  const ring = context.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-  addStops(ring, [[0.87, WHITE, 0], [0.9, WHITE, 0.24], [0.93, WHITE, 0.08], [0.96, WHITE, 0]]);
-  context.fillStyle = ring;
-  context.fillRect(0, 0, size, size);
+  if (kind === 'wear') {
+    const ring = context.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+    addStops(ring, [[0.87, WHITE, 0], [0.9, WHITE, 0.24], [0.93, WHITE, 0.08], [0.96, WHITE, 0]]);
+    context.fillStyle = ring;
+    context.fillRect(0, 0, size, size);
+  }
   const blot = pattern(context, TEXTURES.blot, scale);
   if (blot) {
     context.globalCompositeOperation = 'destination-in';
     context.fillStyle = blot;
     context.fillRect(0, 0, size, size);
   }
-  const grain = pattern(context, TEXTURES.grain, scale);
+  const grain = kind === 'wear' ? pattern(context, TEXTURES.grain, scale) : null;
   if (grain) {
     context.globalCompositeOperation = 'overlay';
     context.globalAlpha = 0.5;
     context.fillStyle = grain;
     context.fillRect(0, 0, size, size);
   }
-  wearLayer = layer;
+  paperLayers.set(kind, layer);
   return layer;
 }
 
@@ -215,7 +222,7 @@ function drawSleeve(context, scale, sleeve, image, blank, isTop) {
     context.fill();
   }
   context.shadowColor = 'transparent';
-  context.fillStyle = rgba(WHITE, isTop ? 0.08 : 0.07);
+  context.fillStyle = rgba(WHITE, isTop ? 0.08 : sleeve.edges ? 0.18 : 0.07);
   roundedRect(context, -1, -1, size + 2, size + 2, radius + 1);
   context.fill();
 
@@ -240,10 +247,14 @@ function drawSleeve(context, scale, sleeve, image, blank, isTop) {
     context.fillStyle = rgba(BLACK, sleeve.dim);
     context.fillRect(0, 0, size, size);
   }
+  if (sleeve.edges && sleeve.paper) {
+    // On black, dark covers would vanish: a scuffed light edge keeps each sleeve visible.
+    context.drawImage(paper('edges', size, scale), 0, 0, size, size);
+  }
   if (isTop) {
-    if (sleeve.wear) {
+    if (sleeve.wear && sleeve.paper) {
       context.globalAlpha = 0.6;
-      context.drawImage(wear(size, scale), 0, 0, size, size);
+      context.drawImage(paper('wear', size, scale), 0, 0, size, size);
       context.globalAlpha = 1;
     }
     // The spine on the left and the opening on the right.
@@ -298,9 +309,10 @@ function drawDisc(context, disc) {
 /**
  * Draw the whole cover box.
  * @param {HTMLCanvasElement} canvas already sized in screen pixels
- * @param {{style: 'stack'|'sleeve', theme: 'dark'|'light', cover: HTMLImageElement|null, history: Array<HTMLImageElement|null>}} what
+ * @param {{style: 'stack'|'sleeve', theme: 'dark'|'light', cover: HTMLImageElement|null, history: Array<HTMLImageElement|null>, paper: boolean}} what
+ *   `paper` adds the worn paper; a first drawing may leave it out and add it in a second pass.
  */
-export function drawCover(canvas, { style, theme, cover, history }) {
+export function drawCover(canvas, { style, theme, cover, history, paper: withPaper = true }) {
   const look = STYLES[style];
   const context = canvas.getContext('2d');
   const scale = canvas.width / CANVAS_UNITS;
@@ -310,8 +322,8 @@ export function drawCover(canvas, { style, theme, cover, history }) {
   context.setTransform(scale, 0, 0, scale, BLEED * scale, BLEED * scale);
   for (let index = look.backs.length - 1; index >= 0; index--) {
     const back = look.backs[index];
-    drawSleeve(context, scale, { ...look.top, rotate: back.rotate, scaleX: back.scaleX, dim: back.dim, x: look.top.x + (back.dx || 0), y: look.top.y + (back.dy || 0), radius: 2 }, history[index] || null, blank, false);
+    drawSleeve(context, scale, { ...look.top, rotate: back.rotate, scaleX: back.scaleX, dim: back.dim, x: look.top.x + (back.dx || 0), y: look.top.y + (back.dy || 0), radius: 2, edges: theme === 'dark', paper: withPaper }, history[index] || null, blank, false);
   }
   if (look.disc) drawDisc(context, look.disc);
-  drawSleeve(context, scale, { ...look.top, wear: look.wear }, cover, blank, true);
+  drawSleeve(context, scale, { ...look.top, wear: look.wear, paper: withPaper }, cover, blank, true);
 }

@@ -1,0 +1,28 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Nest Lyric Panel shell test page</title>
+<style>html,body{margin:0;height:100%;background:#fafafa}</style>
+<script type="module">
+// The stable address of the card as a dashboard loads it: the shell first, the real card after it.
+// shell.generated.js is written by the test from frontend/shell.js, with the placeholders filled in.
+import { createHass, sleep, stateMessage } from './fake-hass.js';
+import { VERSION } from '../../custom_components/nest_lyric_panel/frontend/src/version.js';
+
+const query = new URLSearchParams(location.search);
+const { hass, connection } = createHass({ language: 'en', version: VERSION });
+await import('./shell.generated.js');
+const definedAtOnce = Boolean(customElements.get('nest-lyric-display')) && !customElements.get('nest-lyric-display-view');
+const card = document.createElement('nest-lyric-display');
+let refused = false;
+try { card.setConfig({}); } catch (error) { refused = true; }
+card.setConfig({ entity: 'media_player.single', theme: query.get('theme') || 'dark', display_mode: 'compact' });
+card.hass = hass;
+document.body.append(card);
+const wait = card.shadowRoot.querySelector('.wait');
+window.t = {
+  card, connection, sleep, VERSION,
+  early: { definedAtOnce, refused, waiting: Boolean(wait), background: wait ? getComputedStyle(wait).backgroundColor : null, height: wait ? Math.round(wait.getBoundingClientRect().height) : 0, size: card.getCardSize(), stub: customElements.get('nest-lyric-display').getStubConfig({}, ['light.a', 'media_player.b']) },
+  state: (overrides = {}) => connection.push(stateMessage(VERSION, overrides)),
+};
+window.ready = true;
+</script>

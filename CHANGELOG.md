@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.15.0
+
+### What is new
+
+- **Playback buttons can be hidden.** A new card option: *Auto* (default), *Always*, *Never*. Auto hides the buttons on a screen with nothing to press with, such as a TV; the progress bar stays and the names take the room.
+
+### What changed
+
+- **The player side is sized by the height of the screen**, for every cover style: a third of the width, but never so wide that a square cover leaves no room below. The plain cover is exactly as wide as the side: it touches the top, the left edge and the dividing line on every screen.
+- **Stack on the black theme:** the sleeves behind the cover get a light worn edge, so that dark covers no longer vanish into the background.
+- **Faster and calmer start.** The cards are registered by the first small file and the rest loads in parallel, so a slow screen shows the background of its theme instead of an error card while loading.
+- **Lighter drawing.** The cover canvas is limited to twice the pixel density and 900 pixels; the worn paper is added in a second pass, after the cover is already visible.
+- **Diagnostics** list for every screen its pixel ratio, pointer type, touch points and how long the card took to load.
+
 ## 0.14.0
 
 ### What changed
