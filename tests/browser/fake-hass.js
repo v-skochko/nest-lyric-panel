@@ -20,7 +20,7 @@ if (!customElements.get('ha-icon')) {
       }
 
       attributeChangedCallback() {
-        this.innerHTML = `<svg viewBox="0 0 24 24" width="25" height="25" style="display:block"><path fill="currentColor" d="${ICONS[this.getAttribute('icon')] || ''}"/></svg>`;
+        this.innerHTML = `<svg viewBox="0 0 24 24" style="display:block;width:var(--mdc-icon-size,24px);height:var(--mdc-icon-size,24px)"><path fill="currentColor" d="${ICONS[this.getAttribute('icon')] || ''}"/></svg>`;
       }
     },
   );

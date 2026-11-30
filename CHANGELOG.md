@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.14.0
+
+### What changed
+
+- **Plain cover:** the picture is as wide as the player side, flush with the top of the screen, the left edge and the dividing line.
+- **Clean sleeve:** the sleeve moved to the left and the record looks 36 px out of it, with grooves and a highlight, so that it reads as a record.
+- **Lyrics:** the same small inset on both sides (4 px) on a Nest Hub or TV, instead of 8 px on the left and none on the right.
+
+### Fixed
+
+- **Lyrics no longer flash as plain columns** before turning into synchronized lines. This happened when lyrics were found before the player reported the length of the track. Timed lyrics now wait for the length up to three seconds; a track announced by a queue is synchronized from the first moment.
+
+### Documentation
+
+- The README is shorter: installation in three steps from the Marketplace, no YAML needed to add the card, and places for photos.
+
 ## 0.13.0
 
 ### What is new

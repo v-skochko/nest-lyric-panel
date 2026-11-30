@@ -92,6 +92,7 @@ async def hub(hass, monkeypatch):
 
     monkeypatch.setattr(tracker_module, "TRACK_SETTLE_SECONDS", 0.03)
     monkeypatch.setattr(tracker_module, "DURATION_WAIT_SECONDS", 0.08)
+    monkeypatch.setattr(tracker_module, "SYNC_WAIT_SECONDS", 0.3)
     monkeypatch.setattr(tracker_module, "ARTWORK_WAIT_SECONDS", 0.25)
 
     instance = hub_module.PanelHub(hass, {"translation_url": "http://translator.test/translate"}, FakeStore())

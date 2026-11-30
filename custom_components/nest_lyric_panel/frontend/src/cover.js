@@ -26,12 +26,13 @@ const STYLES = {
     wear: true,
   },
   sleeve: {
-    top: { x: 6, y: 6, size: 318, radius: 3, rotate: 0 },
+    top: { x: 2, y: 14, size: 298, radius: 3, rotate: 0 },
     backs: [
       { dy: 6, scaleX: 0.97, dim: 0.4 },
       { dy: 12, scaleX: 0.94, dim: 0.62 },
     ],
-    disc: { x: 181, y: 165, radius: 150 },
+    // The record looks 36 units out of the sleeve.
+    disc: { x: 194, y: 163, radius: 142 },
   },
 };
 
@@ -267,15 +268,27 @@ function drawDisc(context, disc) {
   context.beginPath();
   context.arc(x, y, radius, 0, 2 * Math.PI);
   context.clip();
-  // Grooves: only the outer rim is ever visible.
-  const inner = radius - 24;
+  // Grooves: only the part outside the sleeve is ever visible, so only that part is drawn.
+  const inner = radius - 48;
+  const span = radius - inner;
   const grooves = context.createRadialGradient(x, y, inner, x, y, radius);
-  for (let ring = Math.ceil(inner / 1.6); ring * 1.6 <= radius; ring++) grooves.addColorStop((ring * 1.6 - inner) / (radius - inner), ring % 2 ? '#262626' : '#151515');
+  for (let ring = Math.ceil(inner / 1.6); ring * 1.6 < radius - 3; ring++) grooves.addColorStop((ring * 1.6 - inner) / span, ring % 2 ? '#262626' : '#151515');
+  // The smooth run-in at the very edge.
+  grooves.addColorStop((span - 3) / span, '#101010');
+  grooves.addColorStop(1, '#1c1c1c');
   context.fillStyle = grooves;
   context.fillRect(x - radius, y - radius, 2 * radius, 2 * radius);
+  // The quiet gaps between tracks.
+  context.strokeStyle = rgba(WHITE, 0.07);
+  context.lineWidth = 1.2;
+  for (const gap of [13, 25]) {
+    context.beginPath();
+    context.arc(x, y, radius - gap, 0, 2 * Math.PI);
+    context.stroke();
+  }
   if (context.createConicGradient) {
     const sheen = context.createConicGradient(((35 - 90) * Math.PI) / 180, x, y);
-    addStops(sheen, [[0, WHITE, 0], [0.06, WHITE, 0], [0.1, WHITE, 0.28], [0.15, WHITE, 0], [0.5, WHITE, 0], [0.6, WHITE, 0.2], [0.66, WHITE, 0], [1, WHITE, 0]]);
+    addStops(sheen, [[0, WHITE, 0], [0.06, WHITE, 0], [0.1, WHITE, 0.3], [0.15, WHITE, 0], [0.2, WHITE, 0], [0.24, WHITE, 0.12], [0.29, WHITE, 0], [0.5, WHITE, 0], [0.6, WHITE, 0.2], [0.66, WHITE, 0], [1, WHITE, 0]]);
     context.fillStyle = sheen;
     context.fillRect(x - radius, y - radius, 2 * radius, 2 * radius);
   }

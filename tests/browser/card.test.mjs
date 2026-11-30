@@ -294,16 +294,17 @@ test('the left section keeps its shape: playing, paused without a length, no alb
   await done(page);
 });
 
-test('cover styles: plain is the picture flush with the screen, the sleeve keeps two previous covers', async () => {
+test('cover styles: plain is the picture as wide as its section, the sleeve shows a record and the covers before', async () => {
   const plain = await open('cover=plain');
   const flush = await plain.evaluate(`(async () => {
     ${START}
     const box = t.q('.art-box').getBoundingClientRect();
     const side = t.q('.side').getBoundingClientRect();
     const image = t.q('.art');
-    return { top: box.top, left: box.left, right: Math.round(side.right - box.right), square: Math.round(box.width - box.height), below: Math.round(t.q('.now-playing').getBoundingClientRect().top - box.bottom), src: image.getAttribute('src'), a: A.artwork.url, canvas: Boolean(t.q('.cover')), style: t.q('.stage').dataset.cover, blocks: t.blocks() };
+    return { top: box.top, left: box.left, right: Math.round(side.right - box.right), side: Math.round(side.width), square: Math.round(box.width - box.height), below: Math.round(t.q('.now-playing').getBoundingClientRect().top - box.bottom), src: image.getAttribute('src'), a: A.artwork.url, canvas: Boolean(t.q('.cover')), style: t.q('.stage').dataset.cover, blocks: t.blocks() };
   })()`);
-  assert.deepEqual([flush.top, flush.left, flush.right, flush.square, flush.below], [0, 0, 8, 0, 8]);
+  assert.deepEqual([flush.top, flush.left, flush.right, flush.square, flush.below], [0, 0, 0, 0, 8], 'flush with the top, the left edge and the dividing line');
+  assert.equal(flush.side, 348, 'the section is as wide as with any other cover');
   assert.deepEqual([flush.src, flush.canvas, flush.style], [flush.a, false, 'plain']);
   await done(plain);
 
@@ -313,12 +314,15 @@ test('cover styles: plain is the picture flush with the screen, the sleeve keeps
     t.lyrics('b', t.lines(['bravo one']));
     t.state({ track: B, session: { position: 0 } });
     await t.sleep(800);
-    return { style: t.q('.stage').dataset.cover, top: t.pixel(60, 60), rib: t.pixel(169, 327), image: Boolean(t.q('.art')), blocks: t.blocks() };
+    return { style: t.q('.stage').dataset.cover, top: t.pixel(60, 60), rib: t.pixel(150, 316), record: t.pixel(326, 163), beyond: t.pixel(337, 163), side: Math.round(t.q('.side').getBoundingClientRect().width), image: Boolean(t.q('.art')), blocks: t.blocks() };
   })()`);
   const near = (pixel, colour) => colour.every((value, channel) => Math.abs(pixel[channel] - value) <= 45);
   assert.deepEqual([drawn.style, drawn.image], ['sleeve', false]);
   assert.ok(near(drawn.top, [170, 68, 34]), 'the cover: ' + drawn.top);
   assert.ok(near(drawn.rib, [20, 41, 61]), 'the edge of the previous cover below it, darker: ' + drawn.rib);
+  assert.ok(drawn.record[3] === 255 && drawn.record.slice(0, 3).every((value) => value < 110), 'the record looks out on the right: ' + drawn.record);
+  assert.equal(drawn.beyond[3], 0, 'and ends 36 units out: ' + drawn.beyond);
+  assert.equal(drawn.side, flush.side);
   for (const name of ['.album', '.progress', '.controls']) assert.deepEqual(drawn.blocks[name], flush.blocks[name], name + ' is in the same place in every style');
   await done(sleeve);
 });
@@ -362,7 +366,7 @@ test('buttons command the control player; a tap on a line seeks the source', asy
 });
 
 for (const [theme, line, background] of [['dark', 'rgb(56, 56, 56)', 'rgb(0, 0, 0)'], ['light', 'rgb(218, 220, 224)', 'rgb(255, 255, 255)']]) {
-  test(`${theme}: lyrics fill their section, one line divides the screen, only the left side has an inset`, async () => {
+  test(`${theme}: lyrics fill their section, one line divides the screen, the same small inset on both sides`, async () => {
     const page = await open(`theme=${theme}`);
     const result = await page.evaluate(`(async () => {
       t.lyrics('a', t.lines(['one two three four', 'five six', 'seven']));
@@ -394,8 +398,8 @@ for (const [theme, line, background] of [['dark', 'rgb(56, 56, 56)', 'rgb(0, 0, 
     assert.equal(result.background, background);
     assert.equal(result.host, background, 'nothing lighter can show around the panel');
     assert.deepEqual(result.lyricsBox, [0, 0, 0]);
-    assert.equal(result.insetLeft, 8);
-    assert.equal(result.insetRight, 0);
+    assert.equal(result.insetLeft, 4);
+    assert.equal(result.insetRight, 4);
     assert.ok(result.widest <= result.available + 1 && result.widest > result.available * 0.9, `rows fill the width (${result.widest} of ${result.available})`);
     assert.deepEqual(result.fades, [[54, true], [54, true]], 'a short soft shadow at the top and bottom');
     await done(page);

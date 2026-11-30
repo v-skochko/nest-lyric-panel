@@ -13,6 +13,8 @@ Shared lyric options are available under **Settings → Devices & services → N
 | Maximum duration difference | 2 seconds | Timed lyrics are treated as unsynchronized if durations differ by more than this. |
 | Lyrics and translation cache duration | 60 minutes | Shared in-memory cache; 0 disables effective caching. |
 
+Shared options survive deleting the integration entry. To reset them first, clear the translation URL and restore the defaults in the table above.
+
 The optional endpoint must accept a POST body like `{"q":["Hello"],"source":"en","format":"text"}` and return `{"translatedText":["Привіт"]}`. Only English-language lyrics are sent for translation; the server determines the target language. Servers requiring a target field need an adapter.
 
 ## Card options
@@ -26,7 +28,7 @@ The display card (`custom:nest-lyric-display`) shows cover, controls and lyrics.
 | `display_mode` | `auto` | `auto`, `column`, `compact`, or `wide`. The lyrics-only card is always a column. |
 | `theme` | `light` | Set to `dark` for a black background; independent of the Home Assistant theme. |
 | `card_height` | `320px` | Height in column layout, in `px`, `%`, or `vh`. |
-| `cover_style` | `stack` | `stack` (the cover on the covers played before it), `plain` (the picture alone, flush with the screen) or `sleeve` (a clean sleeve with the edge of a record). Display card only. |
+| `cover_style` | `stack` | `stack` (the cover on the covers played before it), `plain` (the picture alone, as wide as the player side) or `sleeve` (a clean sleeve with a record looking out of it). Display card only. |
 | `language` | HA interface language | `en` or `uk`; other languages fall back to English. |
 | `show_mode` | true | Show a small note when lyrics cannot be synchronized or a source is unavailable. |
 | `sync_offset` | 0 | Legacy. Used only until a shared synchronization offset is saved. |
@@ -37,13 +39,17 @@ The `stack` and `sleeve` covers are drawn on one canvas at the real pixels of th
 
 In `auto`, the card follows the width of its container rather than the viewport: below 600 CSS px it uses `column`, 600–1124 `compact`, and wider containers `wide`. `column` shows the lyrics alone as an ordinary card. In `compact` and `wide` the card fills the screen below the header: the player on the left, the lyrics on the right, separated by one line.
 
+## Cast zones
+
+A zone is a device. Its controls are the switch **Show on the display automatically** and the buttons **Show on the display** and **Remove from the display** (`button.press` works in automations). With the switch off, only the button shows the panel. A panel shown by hand closes by the usual rule, two minutes after the music stops; one shown without music stays for the same two minutes. A removed panel stays away until playback starts anew, and the screen watchdog does not bring it back. The **Cast status** sensor has a `reason` attribute; `auto_show_off` and `dismissed` explain an empty display.
+
 ## How it works
 
 Everything a screen shows is decided by the integration and sent as one snapshot. A card decides nothing about players; it draws what it is told.
 
 - **Session.** For a Cast zone, the zone chooses the *source*: the player whose track is the one being heard. When a control player (the amplifier) is configured it is the truth about what is audible, and the source is the playing session reporting the same track. Transport and volume commands go to the control player for YouTube sessions, otherwise to the source; seeking always goes to the source, because that is where the position comes from.
 - **Track.** A change of title or artist is held for a quarter of a second so that half-updated attributes are never shown. A large position reported before the change is ignored until the player reports again.
-- **Lyrics.** Looked up on [LRCLIB](https://lrclib.net/): first exactly (artist, title, album, duration), then with a cleaned title and the first performer, then as free text. The entry whose duration fits is preferred. When the duration arrives after the title, the lookup waits a second for it; a failing source is retried.
+- **Lyrics.** Looked up on [LRCLIB](https://lrclib.net/): first exactly (artist, title, album, duration), then with a cleaned title and the first performer, then as free text. The entry whose duration fits is preferred. When the duration arrives after the title, the lookup waits a second for it; a failing source is retried. Timed lyrics are not shown as plain text while the duration may still come: they wait for it up to three seconds, and a track announced by a queue uses the length the queue gave.
 - **Translation.** One background queue translates a whole track in small batches, starting at the line being sung. The current track overtakes tracks that are only being prepared.
 - **Next track.** If the source belongs to an integration with a queue (currently Music Assistant, see `queue.py`), lyrics, translation and cover of the next track are prepared while the current one plays.
 - **Covers.** The integration fetches cover images and serves them at `/api/nest_lyric_panel/artwork/<id>`. The address is unguessable and needs no sign-in, so a Cast page can load covers that exist only on plain HTTP, and can load the next cover in advance. A cover is published only for the track it belongs to.
@@ -70,6 +76,8 @@ The optional translator uses `Xenova/opus-mt-en-uk`, runs on CPU and unloads the
 cd translator
 docker compose up -d --build
 ```
+
+To remove the translator, remove its container with your Docker tools; the model volume is separate.
 
 The port binds to loopback by default. If Home Assistant runs on another host, set `OPUS_BIND_ADDRESS` to the Docker host's LAN address and use that address with port 5002 in the translation endpoint URL. The server has **no authentication**; restrict it to a trusted network and never expose it to the internet. Model files may remain in the Docker volume after the container is removed.
 

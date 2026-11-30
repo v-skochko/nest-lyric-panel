@@ -40,9 +40,9 @@ export const DISPLAY_CSS = `
 
 .stage[data-layout=compact]{grid-template-columns:minmax(130px,34%) minmax(0,1fr)}
 
-/* Plain cover: the picture alone, flush with the top and left of the screen */
+/* Plain cover: the picture alone, as wide as the section and flush with the top of the screen */
 .stage[data-cover=plain] .side{padding-top:0}
-.stage[data-cover=plain] .art-box{align-self:flex-start;width:min(calc(100% - .8em),calc(var(--h,100vh) - 25.4em));height:auto;aspect-ratio:1;margin-bottom:.8em;background:radial-gradient(circle closest-side,#8d9096 8%,#0d0d0d 8.6% 31%,#0006 31.6% 33%,#0000 33.6%),linear-gradient(135deg,var(--nlp-blank2),var(--nlp-blank))}
+.stage[data-cover=plain] .art-box{align-self:flex-start;width:min(100%,calc(var(--h,100vh) - 23.6em));height:auto;aspect-ratio:1;margin-bottom:.8em;background:radial-gradient(circle closest-side,#8d9096 8%,#0d0d0d 8.6% 31%,#0006 31.6% 33%,#0000 33.6%),linear-gradient(135deg,var(--nlp-blank2),var(--nlp-blank))}
 .art{display:block;width:100%;height:100%;object-fit:cover}
 .art[hidden]{display:none}
 

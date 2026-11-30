@@ -10,7 +10,7 @@ import { balancedRows, rowLimit } from './wrap.js';
 
 export const LYRICS_CSS = `
 .lv{position:relative;height:100%;min-height:0;overflow:hidden;color:var(--nlp-text);--nlp-inset-left:12px;--nlp-inset-right:12px}
-.lv[data-layout=compact],.lv[data-layout=wide]{--nlp-inset-left:8px;--nlp-inset-right:0px}
+.lv[data-layout=compact],.lv[data-layout=wide]{--nlp-inset-left:4px;--nlp-inset-right:4px}
 .lv .sheet{position:absolute;top:0;right:0;bottom:0;left:0;overflow:hidden}
 .lv .lines{position:absolute;left:var(--nlp-inset-left);right:var(--nlp-inset-right);top:50%;text-align:center;transition:transform .35s ease;will-change:transform}
 .lv .line{font:700 22px/1.35 system-ui;opacity:.53;padding:6.24px 0;transition:opacity .25s}
