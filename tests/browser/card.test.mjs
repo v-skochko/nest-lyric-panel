@@ -2,14 +2,22 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+
 import { fixture, launch, sleep } from './harness.mjs';
+
+// The shell as the server sends it: the placeholders filled in, here with the files of this checkout.
+const SHELL = new URL('./shell.generated.js', import.meta.url);
 
 let chrome;
 before(async () => {
+  const template = readFileSync(new URL('../../custom_components/nest_lyric_panel/frontend/shell.js', import.meta.url), 'utf8');
+  writeFileSync(SHELL, template.replace('__BASE__', '../../custom_components/nest_lyric_panel/frontend').replace('__FILES__', JSON.stringify(['nest-lyric-display.js', 'src/display-card.js'])));
   chrome = await launch();
 });
 after(async () => {
   await chrome.close();
+  rmSync(SHELL, { force: true });
 });
 
 async function open(query = '', size = { width: 1024, height: 600 }, options = {}) {
@@ -327,6 +335,108 @@ test('cover styles: plain is the picture as wide as its section, the sleeve show
   await done(sleeve);
 });
 
+test('the cards exist as soon as the first file has run; the real card arrives inside them', async () => {
+  for (const [theme, colour] of [['dark', 'rgb(0, 0, 0)'], ['light', 'rgb(255, 255, 255)']]) {
+    const page = await chrome.page(fixture('shell.html', `theme=${theme}`), { width: 1024, height: 600 });
+    for (let attempt = 0; attempt < 50 && !(await page.evaluate('window.ready === true')); attempt++) await sleep(50);
+    const result = await page.evaluate(`(async () => {
+      const early = t.early;
+      for (let attempt = 0; attempt < 60 && !t.card.shadowRoot.querySelector('nest-lyric-display-view'); attempt++) await t.sleep(50);
+      const view = t.card.shadowRoot.querySelector('nest-lyric-display-view');
+      t.state({ track: { key: 'a', title: 'Song A', artist: 'Artist A', album: '', artwork: { state: 'none', url: null } } });
+      await t.sleep(700);
+      // Once the card has loaded, the form is there without waiting.
+      const form = customElements.get('nest-lyric-display').getConfigForm();
+      return {
+        early,
+        view: Boolean(view),
+        waitGone: !t.card.shadowRoot.querySelector('.wait'),
+        subscribed: t.connection.subscriptions.length,
+        title: view.shadowRoot.querySelector('.song .name-text').textContent,
+        theme: view.shadowRoot.querySelector('.stage').dataset.theme,
+        load: window.nestLyricPanelLoad,
+        fields: form.schema.length,
+      };
+    })()`);
+    assert.deepEqual([result.early.definedAtOnce, result.early.refused, result.early.waiting], [true, true, true], 'registered before the real card exists, and it already checks its settings');
+    assert.deepEqual([result.early.background, result.early.height], [colour, 600], 'while loading, the screen has the background of its theme');
+    assert.deepEqual([result.early.size, result.early.stub], [4, { entity: 'media_player.b' }]);
+    assert.deepEqual([result.view, result.waitGone, result.subscribed, result.title, result.theme], [true, true, 1, 'Song A', theme], 'settings and data given early reach the real card');
+    assert.ok(result.load.ready >= result.load.started, 'the time it took is kept for diagnostics');
+    assert.ok(result.fields > 4, 'the editor form comes from the real card');
+    await done(page);
+  }
+});
+
+test('the left section is sized by the height of the screen, the same for every cover', async () => {
+  for (const [width, height, side] of [[1024, 600, 348], [960, 540, 313], [1920, 1080, 626]]) {
+    const widths = {};
+    for (const cover of ['stack', 'plain', 'sleeve']) {
+      const page = await open(`cover=${cover}&mode=${width > 1124 ? 'wide' : 'compact'}`, { width, height });
+      const seen = await page.evaluate(`(async () => {
+        ${START}
+        const box = t.q('.art-box').getBoundingClientRect();
+        const section = t.q('.side').getBoundingClientRect();
+        return { side: Math.round(section.width), top: Math.round(box.top), left: Math.round(box.left), right: Math.round(section.right - box.right), square: Math.round(box.width - box.height), below: Math.round(window.innerHeight - box.bottom), fits: t.q('.side').scrollHeight <= t.q('.side').clientHeight };
+      })()`);
+      widths[cover] = seen.side;
+      assert.ok(seen.fits, `${cover} at ${width}x${height}: everything fits`);
+      if (cover === 'plain') {
+        assert.deepEqual([seen.top, seen.left, seen.right, seen.square], [0, 0, 0, 0], `plain at ${width}x${height}: flush with the top, the left edge and the dividing line`);
+        assert.ok(seen.below >= height * 0.41, `plain at ${width}x${height}: room is left for names and buttons`);
+      }
+      await done(page);
+    }
+    assert.deepEqual(widths, { stack: side, plain: side, sleeve: side }, `${width}x${height}`);
+  }
+});
+
+test('playback buttons: hidden where there is nothing to press with, or by choice', async () => {
+  // What a TV answers when asked whether it has any pointer.
+  const none = `const real = window.matchMedia.bind(window); window.matchMedia = (query) => (query === '(any-pointer: none)' ? { matches: true, media: query, addEventListener() {}, removeEventListener() {} } : real(query));`;
+  const shown = async (query, init) => {
+    const page = await open(query, { width: 1024, height: 600 }, init ? { init } : {});
+    const result = await page.evaluate(`(async () => {
+      ${START}
+      return { buttons: getComputedStyle(t.q('.controls')).display !== 'none', progress: getComputedStyle(t.q('.progress')).display !== 'none', names: Math.round(t.q('.now-playing').getBoundingClientRect().height), fits: t.q('.side').scrollHeight <= t.q('.side').clientHeight };
+    })()`);
+    await done(page);
+    return result;
+  };
+  const desktop = await shown('');
+  const television = await shown('', none);
+  assert.deepEqual([desktop.buttons, television.buttons], [true, false], 'automatic: a screen without touch or mouse shows no buttons');
+  assert.ok(television.progress && television.fits && television.names > desktop.names + 50, 'the bar stays and the names take the room');
+  assert.equal((await shown('controls=always', none)).buttons, true);
+  assert.equal((await shown('controls=never')).buttons, false);
+});
+
+test('the cover canvas is sharp but bounded; on black the sleeves behind get a light worn edge', async () => {
+  const dense = await open('mode=wide', { width: 1920, height: 1080 }, { scale: 4 });
+  const size = await dense.evaluate(`(async () => { ${START} return t.q('.cover').width; })()`);
+  assert.ok(size > 700 && size <= 900, 'a 4K panel does not get a 2800 pixel canvas: ' + size);
+  await done(dense);
+
+  const edge = {};
+  for (const theme of ['dark', 'light']) {
+    const page = await open(`theme=${theme}`);
+    edge[theme] = await page.evaluate(`(async () => {
+      // Three black covers behind a black one: the hardest case for a black screen.
+      for (const name of ['P', 'Q', 'R', 'S']) {
+        t.lyrics(name.toLowerCase(), t.lines([name + ' one']));
+        t.state({ track: t.track(name, { state: 'ready', url: t.cover(name, '#050505') }), session: { position: 0, state: 'paused', control_state: 'paused' } });
+        await t.sleep(700);
+      }
+      await t.sleep(300);
+      // To the right of the cover on top, where only the sleeves behind it show.
+      return t.brightest(317, 40, 18, 250);
+    })()`);
+    await done(page);
+  }
+  assert.ok(edge.dark >= 45, 'black theme: the sleeves behind have a visible edge: ' + edge.dark);
+  assert.ok(edge.light <= 30, 'light theme: unchanged, the shadow does that work: ' + edge.light);
+});
+
 test('buttons command the control player; a tap on a line seeks the source', async () => {
   const page = await open();
   const result = await page.evaluate(`(async () => {
@@ -484,7 +594,7 @@ test('layouts: automatic by width, the lyrics-only card, and the editor form', a
   assert.equal(wide, 'wide');
   assert.equal(compact, 'compact');
   assert.deepEqual(column, ['column', 'none', '320px']);
-  assert.deepEqual(form.display, ['zone_entity', 'entity', ['', 'grid', ['display_mode', 'theme']], 'card_height', 'cover_style', 'language', 'show_mode'], 'no expanders');
+  assert.deepEqual(form.display, ['zone_entity', 'entity', ['', 'grid', ['display_mode', 'theme']], 'card_height', 'cover_style', 'controls', 'language', 'show_mode'], 'no expanders');
   assert.deepEqual(form.lyrics, ['entity', ['', 'grid', ['display_mode', 'theme']], 'card_height', 'language', 'show_mode']);
   assert.equal(form.label, 'Theme');
   assert.ok(form.rejected);

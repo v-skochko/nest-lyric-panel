@@ -29,6 +29,7 @@ The display card (`custom:nest-lyric-display`) shows cover, controls and lyrics.
 | `theme` | `light` | Set to `dark` for a black background; independent of the Home Assistant theme. |
 | `card_height` | `320px` | Height in column layout, in `px`, `%`, or `vh`. |
 | `cover_style` | `stack` | `stack` (the cover on the covers played before it), `plain` (the picture alone, as wide as the player side) or `sleeve` (a clean sleeve with a record looking out of it). Display card only. |
+| `controls` | `auto` | Playback buttons: `auto` hides them on a screen without any pointer (no touch, no mouse), `always` and `never` decide it by hand. The progress bar always stays. Display card only. |
 | `language` | HA interface language | `en` or `uk`; other languages fall back to English. |
 | `show_mode` | true | Show a small note when lyrics cannot be synchronized or a source is unavailable. |
 | `sync_offset` | 0 | Legacy. Used only until a shared synchronization offset is saved. |
@@ -37,7 +38,7 @@ Cards saved before 0.13 keep the last three options under `lyrics:`; they are st
 
 The `stack` and `sleeve` covers are drawn on one canvas at the real pixels of the screen (`frontend/src/cover.js`), and only when a cover, the history or the size changes.
 
-In `auto`, the card follows the width of its container rather than the viewport: below 600 CSS px it uses `column`, 600–1124 `compact`, and wider containers `wide`. `column` shows the lyrics alone as an ordinary card. In `compact` and `wide` the card fills the screen below the header: the player on the left, the lyrics on the right, separated by one line.
+In `auto`, the card follows the width of its container rather than the viewport: below 600 CSS px it uses `column`, 600–1124 `compact`, and wider containers `wide`. `column` shows the lyrics alone as an ordinary card. In `compact` and `wide` the card fills the screen below the header: the player on the left, the lyrics on the right, separated by one line. The player side is 34 % of the width, but at most 58 % of the height, so that a square cover as wide as the side always leaves room for names and buttons; everything on it scales with that width.
 
 ## Cast zones
 
@@ -53,8 +54,8 @@ Everything a screen shows is decided by the integration and sent as one snapshot
 - **Translation.** One background queue translates a whole track in small batches, starting at the line being sung. The current track overtakes tracks that are only being prepared.
 - **Next track.** If the source belongs to an integration with a queue (currently Music Assistant, see `queue.py`), lyrics, translation and cover of the next track are prepared while the current one plays.
 - **Covers.** The integration fetches cover images and serves them at `/api/nest_lyric_panel/artwork/<id>`. The address is unguessable and needs no sign-in, so a Cast page can load covers that exist only on plain HTTP, and can load the next cover in advance. A cover is published only for the track it belongs to.
-- **Delivery.** Card files are served under `/nest_lyric_panel/v/<version>/` and never change. The stable address `/nest_lyric_panel/nest-lyric-display.js` is a one-line module that is never cached and imports the current version. A Cast screen that still runs an older card reloads itself once.
-- **Screens.** Every card reports to the integration every 10 seconds: its version, browser, visibility, the track it shows and any errors. Diagnostics list all connected screens. The zone's status sensor has the attributes `screen` (`ok`, `silent`, `unknown`) and `screen_version`.
+- **Delivery.** Card files are served under `/nest_lyric_panel/v/<version>/` and never change. The stable address `/nest_lyric_panel/nest-lyric-display.js` is a small module that is never cached (`frontend/shell.js`): it registers the cards at once, so that a slow screen never shows "custom element doesn't exist", shows the background of the card's theme, and loads the current version with all its files in parallel. A Cast screen that still runs an older card reloads itself once.
+- **Screens.** Every card reports to the integration every 10 seconds: its version, browser, visibility, the track it shows and any errors. Diagnostics list all connected screens, with what each said about itself: `viewport`, `pixel_ratio`, `pointer` (`none`, `coarse` or `fine`), `touch_points` and `load_ms` (milliseconds since the page started: when the card's first file ran, and when the card was ready). The zone's status sensor has the attributes `screen` (`ok`, `silent`, `unknown`) and `screen_version`.
 
 ## WebSocket API
 

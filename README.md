@@ -41,7 +41,7 @@ That is all: the card is registered and kept up to date by the integration.
 > 📷 **Photo placeholder:** the card editor with the three cover styles.
 > <!-- ![The card editor](assets/editor-cover-styles.png) -->
 
-In the card editor you can choose the theme (light or black), the layout and the **cover style**: *Stack*, *Plain* or *Clean sleeve*. For a full-screen display, put the card alone on a **panel view**. A second card, **Nest Lyric Panel**, shows the lyrics alone among other cards.
+In the card editor you can choose the theme (light or black), the layout, the **cover style** (*Stack*, *Plain* or *Clean sleeve*) and whether the **playback buttons** are shown. By default they are hidden on screens with nothing to press with, such as a TV. For a full-screen display, put the card alone on a **panel view**. A second card, **Nest Lyric Panel**, shows the lyrics alone among other cards.
 
 <details>
 <summary>Manual installation</summary>
@@ -87,6 +87,7 @@ The repository includes an example English-to-Ukrainian [local translator](trans
 - **Lyrics do not follow the song?** That needs timed lyrics and a player that reports duration and position. The synchronization offset is in the integration settings.
 - **The card is missing?** Reload the browser. Under **Settings → Dashboards → Resources** there should be one entry starting with `/nest_lyric_panel/nest-lyric-display.js`.
 - **The panel does not appear by itself?** Check the zone's switch **Show on the display automatically** and the reason shown by its **Cast status** sensor. The display also needs an HTTPS address of Home Assistant it can reach.
+- **A screen starts slowly?** Home Assistant loads every dashboard resource on every screen, so remove resources of cards you no longer use (**Settings → Dashboards → Resources**). Diagnostics show how long the card took to load on each screen.
 - **A screen behaves oddly?** Download diagnostics from the integration page: they list every connected screen with its card version, browser and errors.
 - **No translation?** Check the address of the translation server and that Home Assistant can reach it.
 

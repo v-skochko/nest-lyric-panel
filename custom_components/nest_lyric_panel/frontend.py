@@ -3,12 +3,13 @@
 Delivery is built so that a screen can never run a stale mix of files:
 
 * the real files live under a path that contains the version and never change,
-* the stable address is a tiny module that is never cached and only imports
-  the versioned entry point,
+* the stable address is a small module that is never cached: it registers the
+  cards at once and loads the versioned files in parallel (frontend/shell.js),
 * the dashboard resource is registered and updated by the integration.
 """
 from __future__ import annotations
 
+import json
 import logging
 from pathlib import Path
 from typing import Any
@@ -27,6 +28,17 @@ VERSIONED_BASE = f"{URL_BASE}/v/{VERSION}"
 RESOURCE_URL = f"{URL_BASE}/{ENTRY_MODULE}?v={VERSION}"
 _OUR_PATHS = {f"{URL_BASE}/{name}" for name in (ENTRY_MODULE, *LEGACY_MODULES)}
 _NO_CACHE = {"Cache-Control": "no-cache, no-store, must-revalidate"}
+_ROOT = Path(__file__).parent / "frontend"
+
+
+def shell_module() -> str:
+    """The module behind the stable address: the shell with this version's files filled in."""
+    files = [ENTRY_MODULE, *sorted(f"src/{path.name}" for path in (_ROOT / "src").glob("*.js"))]
+    template = (_ROOT / "shell.js").read_text(encoding="utf-8")
+    return template.replace("__BASE__", VERSIONED_BASE).replace("__FILES__", json.dumps(files))
+
+
+_shell: str | None = None
 
 
 class EntryModuleView(HomeAssistantView):
@@ -38,7 +50,7 @@ class EntryModuleView(HomeAssistantView):
     extra_urls = [f"{URL_BASE}/{name}" for name in LEGACY_MODULES]
 
     async def get(self, request: web.Request) -> web.Response:
-        body = f'import "{VERSIONED_BASE}/{ENTRY_MODULE}";\n'
+        body = _shell if _shell is not None else f'import "{VERSIONED_BASE}/{ENTRY_MODULE}";\n'
         return web.Response(text=body, content_type="text/javascript", headers=_NO_CACHE)
 
 
@@ -66,8 +78,9 @@ class ArtworkView(HomeAssistantView):
 
 async def async_register_frontend(hass: HomeAssistant) -> None:
     """Register the static files and the views. Called once per Home Assistant run."""
-    root = Path(__file__).parent / "frontend"
-    await hass.http.async_register_static_paths([StaticPathConfig(VERSIONED_BASE, str(root), True)])
+    global _shell
+    _shell = await hass.async_add_executor_job(shell_module)
+    await hass.http.async_register_static_paths([StaticPathConfig(VERSIONED_BASE, str(_ROOT), True)])
     hass.http.register_view(EntryModuleView())
     hass.http.register_view(ArtworkView())
 

@@ -180,9 +180,17 @@ async def test_watchdog_shows_the_panel_again_when_its_card_goes_silent(hass, hu
 
     # The card on the Cast screen connects and reports.
     cast_user = type("User", (), {"name": "Home Assistant Cast", "system_generated": True})()
-    hub.client_connected("screen-client-1", SENSOR, cast_user, {"version": "0.11.0", "ua": "Mozilla/5.0 (X11; Linux aarch64) CrKey/1.56", "viewport": [1024, 600]})
+    hub.client_connected(
+        "screen-client-1",
+        SENSOR,
+        cast_user,
+        {"version": "0.11.0", "ua": "Mozilla/5.0 (X11; Linux aarch64) CrKey/1.56", "viewport": [1024, 600], "pixel_ratio": 2, "pointer": "none", "touch_points": 0, "load_ms": [812.4, 2950.2], "junk": "x" * 5000},
+    )
     await zone.evaluate()
     assert zone.screen == "ok" and hub.screen_version(SENSOR) == "0.11.0"
+    told = hub.clients["screen-client-1"].info()
+    assert (told["pixel_ratio"], told["pointer"], told["touch_points"], told["load_ms"]) == (2.0, "none", 0, [812, 2950]), "diagnostics say why a screen hides its buttons and how long it loaded"
+    assert "junk" not in told
     assert hub.client_report("screen-client-1", {"visible": True, "track": "band|song", "errors": []}) is True
 
     await settle(0.2)  # ... and then stays silent for longer than allowed

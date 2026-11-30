@@ -18,9 +18,11 @@ import { VolumeController } from './volume.js';
 
 const LAYOUTS = ['column', 'compact', 'wide'];
 const COVERS = ['stack', 'plain', 'sleeve'];
+const CONTROLS = ['auto', 'always', 'never'];
 const HEIGHT = /^(?:[1-9][0-9]{0,3})(?:px|%|vh)$/;
 const SEARCH_DELAY_MS = 600;
 const VOLUME_VISIBLE_MS = 2200;
+const MAX_COVER_PIXELS = 900;
 const RELOAD_KEY = 'nest-lyric-panel-reload';
 
 export const resolveLayout = (mode, width) => (LAYOUTS.includes(mode) ? mode : width < 600 ? 'column' : width <= 1124 ? 'compact' : 'wide');
@@ -97,6 +99,11 @@ export class NestLyricDisplay extends HTMLElement {
       { value: 'plain', label: text('Проста', 'Plain') },
       { value: 'sleeve', label: text('Чистий конверт', 'Clean sleeve') },
     ];
+    const controls = [
+      { value: 'auto', label: text('Авто', 'Auto') },
+      { value: 'always', label: text('Завжди', 'Always') },
+      { value: 'never', label: text('Ніколи', 'Never') },
+    ];
     const layouts = [
       { value: 'column', label: text('Колонка', 'Column') },
       { value: 'compact', label: text('Компактний', 'Compact') },
@@ -109,12 +116,14 @@ export class NestLyricDisplay extends HTMLElement {
       theme: text('Тема', 'Theme'),
       card_height: text('Висота в режимі колонки', 'Column height'),
       cover_style: text('Стиль обкладинки', 'Cover style'),
+      controls: text('Кнопки керування', 'Playback buttons'),
       language: text('Мова інтерфейсу', 'Interface language'),
       show_mode: text('Показувати проблеми синхронізації', 'Show synchronisation problems'),
     };
     const helpers = {
       zone_entity: text('Cast-зона має пріоритет над окремим плеєром.', 'A Cast zone takes priority over a single player.'),
       card_height: text('Наприклад 320px, 50vh або 100%.', 'For example 320px, 50vh or 100%.'),
+      controls: text('Авто ховає кнопки на екранах без дотику й миші, наприклад на телевізорі.', 'Auto hides them on screens without touch or mouse, such as a TV.'),
       language: text('Порожньо — як у Home Assistant.', 'Empty follows Home Assistant.'),
     };
     return {
@@ -136,7 +145,12 @@ export class NestLyricDisplay extends HTMLElement {
           ],
         },
         { name: 'card_height', selector: { text: {} } },
-        ...(lyricsOnly ? [] : [{ name: 'cover_style', default: 'stack', selector: { select: { mode: 'dropdown', options: covers } } }]),
+        ...(lyricsOnly
+          ? []
+          : [
+              { name: 'cover_style', default: 'stack', selector: { select: { mode: 'dropdown', options: covers } } },
+              { name: 'controls', default: 'auto', selector: { select: { mode: 'dropdown', options: controls } } },
+            ]),
         ...lyricFields,
       ],
       computeLabel: (schema) => labels[schema.name],
@@ -163,6 +177,8 @@ export class NestLyricDisplay extends HTMLElement {
     this._history = []; // covers of the previous tracks, the latest first
     this._duration = null; // {key, seconds}: a paused player may stop reporting it
     this._redraw = () => this._drawCover();
+    this._paperReady = false;
+    this._paperTimer = null;
     this._unit = 1;
     this._names = '';
     this._frame = 0;
@@ -207,6 +223,7 @@ export class NestLyricDisplay extends HTMLElement {
       mode,
       theme: config.theme === 'dark' ? 'dark' : 'light',
       cover: COVERS.includes(config.cover_style) ? config.cover_style : 'stack',
+      controls: CONTROLS.includes(config.controls) ? config.controls : 'auto',
       height: HEIGHT.test(String(config.card_height || '')) ? config.card_height : '320px',
       language: lyrics.language || '',
       showProblems: lyrics.show_mode !== false,
@@ -255,6 +272,8 @@ export class NestLyricDisplay extends HTMLElement {
     window.removeEventListener('unhandledrejection', this._onError);
     this._client.stop();
     forgetWaiting(this._redraw);
+    clearTimeout(this._paperTimer);
+    this._paperTimer = null;
     for (const timer of [this._timer, this._wakeTimer, this._volumeTimer, this._volumeHideTimer, this._volumeSettleTimer]) clearTimeout(timer);
     if (this._frame) cancelAnimationFrame(this._frame);
     if (this._resizeFrame) cancelAnimationFrame(this._resizeFrame);
@@ -280,6 +299,9 @@ export class NestLyricDisplay extends HTMLElement {
     this._stage.classList.toggle('lyrics-only', this.constructor.lyricsOnly);
     this._nowPlaying = root.querySelector('.now-playing');
     this._stage.dataset.cover = this._config.cover;
+    // A screen with nothing to press with, such as a TV, needs no buttons.
+    const pointerless = typeof matchMedia === 'function' && matchMedia('(any-pointer: none)').matches;
+    this._stage.classList.toggle('no-controls', this._config.controls === 'never' || (this._config.controls === 'auto' && pointerless));
     this._artBox = root.querySelector('.art-box');
     this._art = null;
     this._canvas = null;
@@ -343,10 +365,12 @@ export class NestLyricDisplay extends HTMLElement {
       const top = Math.max(0, this.getBoundingClientRect().top);
       const height = Math.max(180, Math.floor(window.innerHeight - top));
       stage.style.height = `${height}px`;
-      // The left section is drawn for 348 x 600 and grows with the screen as a whole.
-      this._unit = Math.max(0.5, Math.min(stage.querySelector('.side').clientWidth / 348, height / 600));
+      // The left section is drawn for 348 x 600 and grows with the screen as a whole. It is a
+      // third of the width, but never so wide that a square cover leaves no room below it.
+      const side = Math.max(130, Math.round(Math.min(width * 0.34, height * 0.58)));
+      stage.style.setProperty('--side', `${side}px`);
+      this._unit = side / 348;
       stage.style.setProperty('--u', this._unit.toFixed(3));
-      stage.style.setProperty('--h', `${height}px`);
       this._drawCover();
       this.style.background = this._config.theme === 'dark' ? '#000' : '#fff';
     } else {
@@ -360,11 +384,18 @@ export class NestLyricDisplay extends HTMLElement {
   _describe() {
     const stage = this._stage;
     const gap = stage ? Math.round(window.innerHeight - stage.getBoundingClientRect().bottom) : null;
+    const media = (query) => typeof matchMedia === 'function' && matchMedia(query).matches;
+    const load = window.nestLyricPanelLoad;
     return {
       ua: navigator.userAgent,
       viewport: [window.innerWidth, window.innerHeight],
       layout: this._layout || '',
       gap,
+      // What decides whether buttons make sense here, and how long the card took to arrive.
+      pixel_ratio: window.devicePixelRatio || 1,
+      pointer: media('(any-pointer: none)') ? 'none' : media('(any-pointer: coarse)') ? 'coarse' : 'fine',
+      touch_points: navigator.maxTouchPoints || 0,
+      load_ms: load && load.ready !== null ? [load.started, load.ready] : null,
     };
   }
 
@@ -557,7 +588,8 @@ export class NestLyricDisplay extends HTMLElement {
   _drawCover() {
     const canvas = this._canvas;
     if (!canvas || this._layout === 'column' || !this._layout) return;
-    const pixels = Math.round(CANVAS_UNITS * this._unit * (window.devicePixelRatio || 1));
+    // Sharp, but bounded: blurred shadows on a canvas of a 4K panel would cost a slow screen dearly.
+    const pixels = Math.min(MAX_COVER_PIXELS, Math.round(CANVAS_UNITS * this._unit * Math.min(2, window.devicePixelRatio || 1)));
     if (canvas.width !== pixels) {
       canvas.width = pixels;
       canvas.height = pixels;
@@ -567,7 +599,16 @@ export class NestLyricDisplay extends HTMLElement {
       theme: this._config.theme,
       cover: this._images.image(this._artUrl),
       history: this._history.slice(0, HISTORY[this._config.cover]).map((url) => this._images.image(url)),
+      paper: this._paperReady,
     });
+    if (!this._paperReady && !this._paperTimer) {
+      // The first picture does not wait for the worn paper; it is added a moment later.
+      this._paperTimer = setTimeout(() => {
+        this._paperTimer = null;
+        this._paperReady = true;
+        this._drawCover();
+      }, 60);
+    }
   }
 
   _lyricsContent(now) {
