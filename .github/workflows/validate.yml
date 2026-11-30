@@ -32,7 +32,14 @@ jobs:
             node --check "$file"
           done
       - run: node --test "tests/js/*.test.mjs"
-      - run: CHROME=/usr/bin/google-chrome node --test "tests/browser/*.test.mjs"
+      - name: Behaviour in Chrome
+        run: |
+          set -o pipefail
+          CHROME=/usr/bin/google-chrome node --test "tests/browser/*.test.mjs" 2>&1 | tee browser.log || {
+            # Failures as annotations, readable without opening the log.
+            grep -E "^\s*(✖|not ok|.*AssertionError|.*expected|.*actual|.*Error:)" browser.log | head -40 | cut -c1-300 | sed 's/^/::error::/'
+            exit 1
+          }
 
   hassfest:
     runs-on: ubuntu-latest
