@@ -17,6 +17,10 @@ def timed(duration=200.0, english=True):
     return LyricsResult("found", [{"t": 1.0 + 4 * index, "x": text} for index, text in enumerate(TEXT)], True, duration, english, "LRCLIB")
 
 
+def plain(duration=200.0):
+    return LyricsResult("found", [{"x": text} for text in TEXT], False, duration, True, "LRCLIB")
+
+
 def play(hass, title, artist="First Band", state="playing", entity=PLAYER, **options):
     hass.states.async_set(entity, state, player_attributes(title, artist, **options))
 
@@ -148,9 +152,30 @@ async def test_lyrics_are_looked_up_again_when_the_duration_arrives_late(hass, h
     # A player that never reports a duration still gets lyrics, shown without sync.
     play(hass, "Green Hill", duration=None)
     hub.fake.catalogue["first band|green hill"] = timed(180.0)
-    await settle(0.4)
+    await settle(0.6)
     assert (screen.lyrics["status"], screen.lyrics["synced"], screen.lyrics["note"]) == ("found", False, {"code": "duration_unknown"})
     assert "t" not in screen.lyrics["lines"][0]
+
+
+async def test_timed_lyrics_are_never_shown_as_plain_text_while_the_duration_may_still_come(hass, hub):
+    hub.fake.catalogue["first band|blue lake"] = timed(200.0)
+    play(hass, "Blue Lake", duration=None)
+    screen = Screen(hub.tracker_for(PLAYER))
+    await settle(0.2)
+    assert len(hub.fake.lookups) == 1, "the lyrics are already found"
+    assert all(message["status"] == "searching" for message in screen.of("lyrics")), "but not shown without sync yet"
+
+    play(hass, "Blue Lake", duration=200)
+    await settle(0.2)
+    shown = [message for message in screen.of("lyrics") if message["status"] == "found"]
+    assert [message["synced"] for message in shown] == [True], "the first thing shown is synchronised"
+
+    # Lyrics that have no timestamps at all do not wait for anything.
+    hub.fake.catalogue["first band|green hill"] = plain()
+    screen.clear()
+    play(hass, "Green Hill", duration=None)
+    await settle(0.2)
+    assert (screen.lyrics["status"], screen.lyrics["synced"]) == ("found", False)
 
 
 async def test_a_duration_outside_the_tolerance_turns_sync_off_with_a_reason(hass, hub):
@@ -241,6 +266,7 @@ async def test_the_next_track_of_a_queue_is_prepared_before_it_starts(hass, hub)
     assert screen.lyrics["translation"]["state"] == "ready" and len(screen.lyrics["translation"]["lines"]) == 3
     assert (len(hub.fake.posts), len(hub.fake.lookups)) == (posts, lookups), "nothing had to be fetched again"
     assert screen.of("lyrics")[0]["status"] == "found", "no searching state for a prepared track"
+    assert screen.of("lyrics")[0]["synced"] is True, "the queue told the length, so the lyrics are synchronised from the first moment"
 
 
 async def test_a_standalone_player_is_followed_only_while_a_screen_watches(hass, hub, monkeypatch):

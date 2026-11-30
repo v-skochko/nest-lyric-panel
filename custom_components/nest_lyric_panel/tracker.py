@@ -21,6 +21,7 @@ from .const import (
     DEFAULT_SYNC_TOLERANCE,
     DURATION_WAIT_SECONDS,
     NEXT_TRACK_REFRESH_SECONDS,
+    SYNC_WAIT_SECONDS,
     TRACK_SETTLE_SECONDS,
     VERSION,
 )
@@ -68,6 +69,7 @@ class SessionTracker:
         self._lyrics: LyricsResult | None = None
         self._lyrics_error = False
         self._lyrics_attempts = 0
+        self._track_at = 0.0
         self._lyrics_sent: Any = None
         self._translation_key: str | None = None
 
@@ -241,6 +243,8 @@ class SessionTracker:
         self._cancel("lyrics_retry")
         self._cancel("duration")
         self._cancel("artwork")
+        self._cancel("sync_wait")
+        self._track_at = time.monotonic()
         self._lyrics_attempts = 0
         self._lyrics_sent = None
         if track is None:
@@ -408,8 +412,13 @@ class SessionTracker:
         message["status"] = result.status
         if result.status != "found":
             return message
+        if self._sync_wait() > 0:
+            # Timed lyrics, but the player has not said how long the track is. Showing
+            # them as plain text now and synchronised a moment later would flicker.
+            message["status"] = "searching"
+            return message
         tolerance = float(self._settings().get("sync_tolerance", DEFAULT_SYNC_TOLERANCE))
-        synced, note = sync_decision(result.timed, track.duration if track else 0.0, result.duration, tolerance)
+        synced, note = sync_decision(result.timed, self._known_duration(), result.duration, tolerance)
         message["synced"] = synced
         message["note"] = note
         message["source"] = result.source
@@ -425,10 +434,25 @@ class SessionTracker:
             message["translation"] = {"state": "off", "lines": []}
         return message
 
+    def _known_duration(self) -> float:
+        """Length of the track: from the player, or from the queue that announced it in advance."""
+        track, ref = self._track, self._lyrics_ref
+        return (track.duration if track else 0.0) or (ref.duration if ref else 0.0)
+
+    def _sync_wait(self) -> float:
+        """Seconds left to wait for the duration that timed lyrics need; 0 when there is nothing to wait for."""
+        track, result = self._track, self._lyrics
+        if track is None or result is None or result.status != "found" or not result.timed or self._known_duration() or not result.duration:
+            return 0.0
+        return max(0.0, SYNC_WAIT_SECONDS - (time.monotonic() - self._track_at))
+
     @callback
     def _push_lyrics(self) -> None:
         if self._track is None:
             return
+        waiting = self._sync_wait()
+        if waiting > 0:
+            self._later("sync_wait", waiting + 0.05, self._push_lyrics)
         message = self._lyrics_message()
         if message == self._lyrics_sent:
             return

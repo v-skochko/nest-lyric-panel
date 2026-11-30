@@ -25,6 +25,8 @@ ARTWORK_URL = "/api/nest_lyric_panel/artwork/{art_id}"
 # Track handling
 TRACK_SETTLE_SECONDS = 0.25
 DURATION_WAIT_SECONDS = 1.0
+# Timed lyrics wait this long for the track's duration before they are shown without sync.
+SYNC_WAIT_SECONDS = 3.0
 ARTWORK_WAIT_SECONDS = 3.0
 NEXT_TRACK_REFRESH_SECONDS = 30.0
 

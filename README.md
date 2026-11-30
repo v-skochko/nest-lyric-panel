@@ -7,123 +7,104 @@
 
 **Your music deserves a screen.**
 
-Nest Lyric Panel brings your music to a Nest Hub, TV, or Home Assistant dashboard. See the album artwork, follow the lyrics, and control playback — all in one place.
+Nest Lyric Panel brings your music to a Nest Hub, TV, or Home Assistant dashboard. See the album cover, follow the lyrics, and control playback — all in one place.
 
-![Nest Lyric Panel displayed on a Nest Hub](assets/nest-hub-preview.png)
+> 📷 **Photo placeholder:** the panel on a Nest Hub.
+> <!-- ![Nest Lyric Panel on a Nest Hub](assets/photo-nest-hub.jpg) -->
 
-- 🎵 **Lyrics that follow the music** — synchronized when matching timed lyrics are available, or scrollable otherwise. Tap a line to jump to it.
-- 🖼️ **Artwork and playback controls** — see what's playing and control supported media players.
-- 💿 **Covers as record sleeves** — a stack of the covers played before, a clean sleeve, or the plain picture: choose in the card editor.
-- ⏭️ **Ready before the next track** — with a queue (Music Assistant), lyrics, translation and cover of the next track are prepared in advance.
+- 🎵 **Lyrics that follow the music** — synchronized when timed lyrics are available, plain text otherwise. Tap a line to jump to it.
+- 💿 **Covers as record sleeves** — a stack of the covers played before, a clean sleeve with a record, or the plain picture.
+- 🎛️ **Playback controls** — previous, play/pause, next and volume for the player that is actually heard.
+- ⏭️ **Ready before the next track** — with a queue (Music Assistant), lyrics, translation and cover are prepared in advance.
+- 📺 **On a screen by itself** — the panel appears on a Cast display when music starts, or when you press a button.
 - 🌍 **Optional translation** — translate English lyrics using your own translation server.
-- 📺 **Flexible screens** — use a dashboard card or show the panel on a Cast display.
 
-> This project is an early preview. Features may behave differently across players and displays.
+> 📷 **Photo placeholder:** the panel on a TV.
+> <!-- ![Nest Lyric Panel on a TV](assets/photo-tv.jpg) -->
 
 ## Before you start
 
-You'll need:
+- **Home Assistant 2026.11 or later.**
+- A **media player** that reports the track title and artist. Synchronized lyrics also need the track's duration and position.
+- For a Nest Hub or TV: a **Google Cast display** in Home Assistant, and an HTTPS address of Home Assistant that the display can reach.
 
-- **Home Assistant 2026.11 or later**, with access to Marketplace and dashboard resources.
-- A **media player in Home Assistant** that provides the track title and artist. For synchronized lyrics it should also provide the track duration and playback position.
-- For automatic display on a Nest Hub or TV, a **Google Cast display** connected to Home Assistant. Home Assistant Cast also needs an HTTPS URL that the display can reach.
-
-Lyrics are looked up from [LRCLIB](https://lrclib.net/). Translation is optional and is off by default.
+Lyrics come from [LRCLIB](https://lrclib.net/). Translation is off by default.
 
 ## 🚀 Installation
 
-### 1. Add the integration to Marketplace
+1. Open **Settings → Marketplace**, find **Nest Lyric Panel**, select **Install**, then restart Home Assistant.
+2. Open **Settings → Devices & services**, select **Add integration** and choose **Nest Lyric Panel**.
+3. On a dashboard choose **Edit dashboard → Add card**, pick **Nest Lyric Display** and select your media player.
 
-1. In Home Assistant, open **Settings → Marketplace**.
-2. Add `https://github.com/v-skochko/nest-lyric-panel` as a **custom repository**, choosing **Integration** as its type. A GitHub connection may be needed.
-3. Find **Nest Lyric Panel** in Marketplace and install it.
-4. Restart Home Assistant.
+That is all: the card is registered and kept up to date by the integration.
 
-### 2. Add Nest Lyric Panel
+> 📷 **Photo placeholder:** the card editor with the three cover styles.
+> <!-- ![The card editor](assets/editor-cover-styles.png) -->
 
-1. Go to **Settings → Devices & services**.
-2. Select **Add integration**, search for **Nest Lyric Panel**, and complete the setup.
+In the card editor you can choose the theme (light or black), the layout and the **cover style**: *Stack*, *Plain* or *Clean sleeve*. For a full-screen display, put the card alone on a **panel view**. A second card, **Nest Lyric Panel**, shows the lyrics alone among other cards.
 
-### 3. Dashboard resource
+<details>
+<summary>Manual installation</summary>
 
-Nothing to do: the integration registers its dashboard resource and keeps it up to date. Reload your browser once after installing.
+Copy `custom_components/nest_lyric_panel` from this repository into the `custom_components` folder of your Home Assistant configuration, restart Home Assistant, then continue with step 2.
 
-If your dashboards use **YAML resource mode**, add the resource yourself as a **JavaScript module**. The address never changes between versions:
+</details>
+
+<details>
+<summary>Dashboards in YAML resource mode</summary>
+
+Add this address yourself as a **JavaScript module**. It never changes between versions:
 
 ```text
 /nest_lyric_panel/nest-lyric-display.js
 ```
 
-### 4. Add the card to a dashboard
-
-1. Open a dashboard and choose **Edit dashboard → Add card**.
-2. Find **Nest Lyric Display** in the card picker.
-3. Choose a media player in the visual editor and save the card.
-
-You can also add a card using YAML. Replace the example entity with your own player:
-
-```yaml
-type: custom:nest-lyric-display
-entity: media_player.living_room
-```
-
-For a full-screen display, add the card to a **panel view** with a single card. For a standalone lyrics-only layout, choose the column layout in the editor.
-
-<details>
-<summary>Manual installation</summary>
-
-Copy `custom_components/nest_lyric_panel` from this repository into the `custom_components` folder of your Home Assistant configuration. Restart Home Assistant, then follow steps 2–4 above.
-
 </details>
 
 ## 📺 Show the panel on a Nest Hub or TV
 
-1. Create a dashboard view for the screen and add the **Nest Lyric Display** card to it. A panel view works well for a full-screen display.
-2. Go to **Settings → Devices & services → Nest Lyric Panel** and add a **Cast zone**.
-3. Choose the main music player, Cast display, dashboard, and view. Add other sources if the room uses them.
-4. Edit the display card and select the zone's **Cast status sensor** as its source. Save the dashboard.
-5. Start music on a configured player. The zone can show the dashboard on the screen and close its own view after playback stops.
+1. Create a dashboard view for the screen with the **Nest Lyric Display** card on it.
+2. Open **Settings → Devices & services → Nest Lyric Panel** and add a **Cast zone**: choose the main player, the Cast display, the dashboard and the view.
+3. Edit the card and select the zone's **Cast status** sensor as its source.
+4. Start music. The panel appears on the display and closes a while after the music stops.
 
-If YouTube Music uses a different entity for playback controls, set the zone's YouTube control player. Keep any existing Cast automation until the new zone has been verified with your own devices.
+Every zone is a device with its own page:
 
-On the zone's device page the controls come first: the switch **Show on the display automatically** and the buttons **Show on the display** and **Remove from the display**. With the switch off, music no longer shows the panel by itself; the first button does. A panel removed with the second button stays away until playback starts anew. Both buttons can be used on dashboards and in automations.
-
-The settings below them are grouped by their first word: **Display**, **Panel**, **Player**, **Startup**.
-
-Each zone also has a switch **Startup: restart the display when it stops responding**. While music plays, the card on the Cast screen reports to Home Assistant every few seconds; if it stays silent for 30 seconds, the panel is shown again.
+- **Show on the display automatically** — switch it off and music no longer shows the panel by itself.
+- **Show on the display** and **Remove from the display** — two buttons for dashboards and automations. A removed panel stays away until playback starts anew.
+- **Cast status** — what the zone is doing and why.
+- Settings, grouped by their first word: **Display**, **Panel** (dashboard and view), **Player** (primary, additional, YouTube control) and **Startup** (mute the display while starting, restart it when it stops responding).
 
 ## 🌍 Optional translation
 
-Translation is off by default. To enable translation of English lyrics, run a compatible translation server and enter its URL in **Settings → Devices & services → Nest Lyric Panel → Configure**. Original lyrics work without it.
+To translate English lyrics, run a compatible translation server and enter its address under **Settings → Devices & services → Nest Lyric Panel → Configure**. Original lyrics work without it.
 
-The repository includes an optional English-to-Ukrainian example [local translator](translator/compose.yaml). It runs separately in Docker and downloads model files on first use. Its server has **no authentication**: keep it on a trusted network, restrict access, and do not expose it to the internet. See the [technical reference](docs/technical-reference.md) for endpoint details.
+The repository includes an example English-to-Ukrainian [local translator](translator/compose.yaml) for Docker. Its server has **no authentication**: keep it on a trusted network and never expose it to the internet. Details are in the [technical reference](docs/technical-reference.md).
 
 ## 💡 Troubleshooting
 
-- **No lyrics?** Check that the player exposes the correct artist and track title. LRCLIB may not have a match.
-- **Lyrics don't follow the song?** Timed lyrics and an accurate duration and playback position are required. You can adjust the synchronization offset in the integration settings.
-- **The card is missing?** Check that the integration is loaded and reload the browser. Under **Settings → Dashboards → Resources** there should be one entry starting with `/nest_lyric_panel/nest-lyric-display.js`.
-- **The screen doesn't start?** Check the zone's display, dashboard and view, and confirm Home Assistant has an HTTPS URL accessible to the Cast display. The zone's Cast status sensor can help identify the issue.
-- **A screen behaves oddly?** Download diagnostics from the integration page. They list every connected screen with its card version, browser and the errors it reported.
-- **Translation is missing?** Verify the translation server URL and check that the separate server is reachable from Home Assistant.
+- **No lyrics?** Check that the player reports the right artist and title. LRCLIB may not have the song.
+- **Lyrics do not follow the song?** That needs timed lyrics and a player that reports duration and position. The synchronization offset is in the integration settings.
+- **The card is missing?** Reload the browser. Under **Settings → Dashboards → Resources** there should be one entry starting with `/nest_lyric_panel/nest-lyric-display.js`.
+- **The panel does not appear by itself?** Check the zone's switch **Show on the display automatically** and the reason shown by its **Cast status** sensor. The display also needs an HTTPS address of Home Assistant it can reach.
+- **A screen behaves oddly?** Download diagnostics from the integration page: they list every connected screen with its card version, browser and errors.
+- **No translation?** Check the address of the translation server and that Home Assistant can reach it.
 
 ## 🔒 Privacy
 
-Artist, title, album, and duration are sent to LRCLIB to find lyrics. If translation is enabled, selected lyrics are sent to your configured translation endpoint. Lyrics, translations and covers are temporarily cached in Home Assistant memory. Covers are served from an unguessable address without sign-in, so that Cast screens can load them. The project does not include song lyrics or translation model weights.
+Artist, title, album and duration are sent to LRCLIB to find lyrics. With translation enabled, lyrics are sent to the server you configured. Lyrics, translations and covers are kept in Home Assistant's memory for a while. Covers are served from an unguessable address without sign-in, so that Cast screens can load them. The project contains no song lyrics and no translation model.
 
 ## Removing the integration
 
-1. Remove the Nest Lyric Panel cards from your dashboards.
-2. Under **Settings → Devices & services**, open **Nest Lyric Panel** and delete the integration. Its dashboard resource is removed with it (in YAML resource mode, remove it yourself).
-3. Uninstall it from Marketplace (or remove its manually installed folder) and restart Home Assistant.
-4. If you no longer need the optional translator, remove its separate container using your Docker tools. Its model volume is separate.
-
-Shared settings are retained after deleting the integration entry. To reset them before removal, open **Configure**, clear the translation URL, and restore the defaults: synchronization offset **0**, maximum duration difference **2 seconds**, and cache duration **60 minutes**.
+1. Remove the cards from your dashboards.
+2. Under **Settings → Devices & services**, delete **Nest Lyric Panel**.
+3. Uninstall it in **Marketplace** and restart Home Assistant.
 
 ## More information
 
-- [Technical reference](docs/technical-reference.md) — advanced card settings, WebSocket API and development.
+- [Changelog](CHANGELOG.md)
+- [Technical reference](docs/technical-reference.md) — card options, how it works, WebSocket API, development.
 - [Issues and feedback](https://github.com/v-skochko/nest-lyric-panel/issues)
-- [License](LICENSE) and [attributions](NOTICE.md)
+- [License](LICENSE) and [notices](NOTICE.md)
 
 Nest Lyric Panel is not affiliated with Home Assistant, Music Assistant, LRCLIB, or the translation model authors.
