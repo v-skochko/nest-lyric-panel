@@ -1,1 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256"><path d="M128 28l31 31-31 31-31-31z" fill="#d99230" stroke="#512710" stroke-width="7"/><path d="M40 130 Q84 108 128 130 T216 130" fill="none" stroke="#512710" stroke-width="8" stroke-linecap="round"/><text x="128" y="200" text-anchor="middle" font-family="Arial, sans-serif" font-size="29" font-weight="700" letter-spacing="5" fill="#512710">LYRICS</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="15 4 90 112" width="90" height="112" role="img" aria-label="Nest Lyric Panel">
+  <path d="M60 6C88 6 103 48 103 74C103 100 84 114 60 114C36 114 17 100 17 74C17 48 32 6 60 6Z" fill="#1C1E24"/>
+  <rect x="41" y="54" width="38" height="8" rx="4" fill="#6B6F7A"/>
+  <path d="M33 75.5q4.5-8 9 0t9 0t9 0t9 0t9 0t9 0" fill="none" stroke="#FF7A45" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="43" y="89" width="34" height="8" rx="4" fill="#6B6F7A"/>
+</svg>

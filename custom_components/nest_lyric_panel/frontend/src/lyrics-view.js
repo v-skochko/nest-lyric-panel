@@ -32,7 +32,8 @@ export const LYRICS_CSS = `
 .lv .unsynced .translation{font-size:calc(var(--fit-size,15px) * .9);margin-top:4px}
 .lv .status{height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:clamp(8px,3vh,22px);text-align:center;color:var(--nlp-secondary);padding:12px;box-sizing:border-box;font:600 clamp(16px,3.2vw,30px)/1.2 system-ui}
 .lv .status svg{width:min(38%,160px);max-height:40%;overflow:visible}
-.lv .status .accent{stroke:#d99230}
+.lv .status .lens{animation:nlpLens 2.4s ease-in-out infinite}
+@keyframes nlpLens{0%,100%{transform:translateX(-13px)}50%{transform:translateX(13px)}}
 .lv .dots span{animation:nlpDot 1.2s infinite}
 .lv .dots span:nth-child(2){animation-delay:.2s}
 .lv .dots span:nth-child(3){animation-delay:.4s}
@@ -46,10 +47,29 @@ export const LYRICS_CSS = `
 @media(prefers-reduced-motion:reduce){
   .lv .lines{transition:none}
   .lv .dots span{animation:none;opacity:1}
+  .lv .status .lens{animation:none}
 }
 `;
 
-const SEARCH_ICON = (searching) => `<svg viewBox="0 0 130 130" aria-hidden="true"><path d="M20 12h60l24 24v68H20z M80 12v24h24 M35 51q15 -9 30 0t17 0 M35 73q15 -8 30 0" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="101" cy="87" r="21" fill="var(--nlp-bg)" stroke="currentColor" stroke-width="6"/><path d="M116 102l13 13" stroke="currentColor" stroke-width="7" stroke-linecap="round"/><path class="accent" d="M92 87q9 -5 18 0" fill="none" stroke-width="4" stroke-linecap="round"/>${searching ? '<path class="accent" d="M119 51q8 3 10 12" fill="none" stroke-width="4" stroke-linecap="round"/>' : ''}</svg>`;
+const EGG = 'M60 6C88 6 103 48 103 74C103 100 84 114 60 114C36 114 17 100 17 74C17 48 32 6 60 6Z';
+const ACCENT = '#ff7a45';
+const egg = (transform, inside) =>
+  `<g transform="${transform}"><path d="${EGG}" fill="none" stroke="currentColor" stroke-width="6"/>${inside}</g>`;
+/** The egg of the logo: a magnifier searches its lines; when nothing was found, the lines fade and a cross appears. */
+const STATUS_ICON = (searching) => {
+  const body = searching
+    ? egg(
+        'translate(60 62) scale(.8) translate(-60 -60)',
+        `<path d="M41 54h38M43 93h34" stroke="currentColor" stroke-width="8" stroke-linecap="round" opacity=".4"/><path d="M33 75.5q4.5-8 9 0t9 0t9 0t9 0t9 0t9 0" fill="none" stroke="${ACCENT}" stroke-width="7" stroke-linecap="round" opacity=".5"/>`,
+      ) +
+      `<g class="lens"><circle cx="60" cy="70" r="19" fill="var(--nlp-bg)" stroke="currentColor" stroke-width="5"/><path d="M47 70q3.25-7 6.5 0t6.5 0t6.5 0t6.5 0" fill="none" stroke="${ACCENT}" stroke-width="5" stroke-linecap="round"/><path d="M74 84l15 15" stroke="currentColor" stroke-width="7" stroke-linecap="round"/></g>`
+    : egg(
+        'translate(54 56) scale(.82) translate(-60 -60)',
+        '<path d="M41 54h38M36 75.5h48M43 93h34" stroke="currentColor" stroke-width="8" stroke-linecap="round" opacity=".3"/>',
+      ) +
+      `<circle cx="88" cy="92" r="21" fill="var(--nlp-bg)"/><circle cx="88" cy="92" r="16" fill="${ACCENT}"/><path d="M81.5 85.5l13 13M94.5 85.5l-13 13" stroke="var(--nlp-bg)" stroke-width="4.5" stroke-linecap="round"/>`;
+  return `<svg viewBox="8 4 106 112" aria-hidden="true">${body}</svg>`;
+};
 
 const MAX_ROW_PX = 500;
 const TRANSLATION_PX = 20;
@@ -155,7 +175,7 @@ export class LyricsView {
   _buildStatus(sheet, status) {
     const block = element('div', 'status');
     if (status === 'searching' || status === 'not_found') {
-      block.innerHTML = SEARCH_ICON(status === 'searching');
+      block.innerHTML = STATUS_ICON(status === 'searching');
       const label = element('span');
       label.textContent = this.t(status);
       if (status === 'searching') {

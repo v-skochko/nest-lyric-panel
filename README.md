@@ -1,6 +1,6 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
-  <img src="assets/logo.svg" alt="Nest Lyric Panel" width="200">
+  <img src="assets/logo.svg" alt="Nest Lyric Panel" width="120">
 </picture>
 
 # Nest Lyric Panel
