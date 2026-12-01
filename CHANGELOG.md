@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.15.1
+
+### Removed
+
+- **Tapping a line no longer jumps to it.** After a tap the screen kept a position of its own for up to four seconds and dropped it at the first report from the player, even when that report still carried the old position. The lyrics could then step back and forward again. The screen now always follows the position the player reports.
+- The state message no longer carries `session.seek` and `session.can.seek`.
+
 ## 0.15.0
 
 ### What is new

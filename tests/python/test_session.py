@@ -77,13 +77,13 @@ def test_roles_youtube_sessions_are_commanded_through_the_amplifier():
     states = FakeStates()
     states.set(CAST, "playing", app_name="YouTube Music", **track("Song"))
     states.set(WIIM, "playing", **track("A Different Title For A Moment"))
-    assert resolve_roles(CAST, WIIM, states.get) == Roles(source=CAST, control=WIIM, volume=WIIM, seek=CAST), "titles need not agree"
+    assert resolve_roles(CAST, WIIM, states.get) == Roles(source=CAST, control=WIIM, volume=WIIM), "titles need not agree"
     states.set(WIIM, "idle")
     assert resolve_roles(CAST, WIIM, states.get).control == CAST
     states.set(MA, "playing", **track("Song"))
     states.set(WIIM, "playing")
-    assert resolve_roles(MA, WIIM, states.get) == Roles(MA, MA, MA, MA), "other sources command themselves"
-    assert resolve_roles(WIIM, WIIM, states.get) == Roles(WIIM, WIIM, WIIM, WIIM)
+    assert resolve_roles(MA, WIIM, states.get) == Roles(MA, MA, MA), "other sources command themselves"
+    assert resolve_roles(WIIM, WIIM, states.get) == Roles(WIIM, WIIM, WIIM)
     assert resolve_roles(CAST, None, states.get).control == CAST
 
 
@@ -91,13 +91,11 @@ def test_capabilities_follow_supported_features():
     states = FakeStates()
     states.set(CAST, "playing", supported_features=FEATURES_ALL)
     states.set(WIIM, "playing", supported_features=1 | 16384 | 1024)
-    can = capabilities(states.get(WIIM), states.get(CAST))
-    assert can == {"play": True, "pause": True, "previous": False, "next": False, "volume_set": False, "volume_step": True, "seek": True}
-    states.set(CAST, "idle", supported_features=FEATURES_ALL)
-    assert capabilities(states.get(WIIM), states.get(CAST))["seek"] is False, "nothing to seek in"
+    can = capabilities(states.get(WIIM))
+    assert can == {"play": True, "pause": True, "previous": False, "next": False, "volume_set": False, "volume_step": True}
     states.set(WIIM, "unavailable", supported_features=FEATURES_ALL)
-    assert not any(capabilities(states.get(WIIM), None).values())
-    assert not any(capabilities(None, None).values())
+    assert not any(capabilities(states.get(WIIM)).values())
+    assert not any(capabilities(None).values())
 
 
 def test_position_of_a_new_track_ignores_what_was_reported_for_the_previous_one():
@@ -137,7 +135,6 @@ def test_snapshot_of_a_session():
         "source": CAST,
         "control": WIIM,
         "volume": WIIM,
-        "seek": CAST,
         "state": "playing",
         "control_state": "paused",
         "position": 12.5,
@@ -145,11 +142,11 @@ def test_snapshot_of_a_session():
         "duration": 200.4,
         "volume_level": 0.24,
         "muted": False,
-        "can": {"play": True, "pause": True, "previous": True, "next": True, "volume_set": True, "volume_step": False, "seek": True},
+        "can": {"play": True, "pause": True, "previous": True, "next": True, "volume_set": True, "volume_step": False},
     }
     states.set(CAST, "unavailable")
     assert session_payload(roles, states.get) is None
-    assert session_payload(Roles("media_player.gone", WIIM, WIIM, "media_player.gone"), states.get) is None
+    assert session_payload(Roles("media_player.gone", WIIM, WIIM), states.get) is None
 
 
 def test_pause_and_resume_never_hand_the_session_to_the_amplifier():

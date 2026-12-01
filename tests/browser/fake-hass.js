@@ -63,7 +63,6 @@ export const session = (overrides = {}) => ({
   source: 'media_player.source',
   control: 'media_player.control',
   volume: 'media_player.control',
-  seek: 'media_player.source',
   state: 'playing',
   control_state: 'playing',
   position: 0,
@@ -71,7 +70,7 @@ export const session = (overrides = {}) => ({
   duration: 240,
   volume_level: 0.24,
   muted: false,
-  can: { play: true, pause: true, previous: true, next: true, volume_set: true, volume_step: false, seek: true },
+  can: { play: true, pause: true, previous: true, next: true, volume_set: true, volume_step: false },
   ...overrides,
 });
 

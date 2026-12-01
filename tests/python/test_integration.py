@@ -272,7 +272,7 @@ async def test_zone_snapshot_uses_the_roles_of_the_zone(hass, hub):
     connection = Connection()
     subscribe(hass, connection, target="sensor.kitchen_cast_status")
     session = connection.events[-1]["session"]
-    assert (session["source"], session["control"], session["seek"], session["position"]) == ("media_player.cast", "media_player.wiim", "media_player.cast", 7)
+    assert (session["source"], session["control"], session["position"]) == ("media_player.cast", "media_player.wiim", 7)
 
 
 async def test_screens_of_a_zone_survive_its_reload(hass, hub):

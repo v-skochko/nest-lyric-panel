@@ -12,7 +12,7 @@ Nest Lyric Panel brings your music to a Nest Hub, TV, or Home Assistant dashboar
 > 📷 **Photo placeholder:** the panel on a Nest Hub.
 > <!-- ![Nest Lyric Panel on a Nest Hub](assets/photo-nest-hub.jpg) -->
 
-- 🎵 **Lyrics that follow the music** — synchronized when timed lyrics are available, plain text otherwise. Tap a line to jump to it.
+- 🎵 **Lyrics that follow the music** — synchronized when timed lyrics are available, plain text otherwise.
 - 💿 **Covers as record sleeves** — a stack of the covers played before, a clean sleeve with a record, or the plain picture.
 - 🎛️ **Playback controls** — previous, play/pause, next and volume for the player that is actually heard.
 - ⏭️ **Ready before the next track** — with a queue (Music Assistant), lyrics, translation and cover are prepared in advance.

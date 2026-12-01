@@ -5,8 +5,6 @@
 import { ServerClock } from './clock.js';
 import { activeIndex, positionAt } from './timeline.js';
 
-const SEEK_HOLD_SECONDS = 4;
-
 export class PanelModel {
   constructor() {
     this.clock = new ServerClock();
@@ -17,7 +15,6 @@ export class PanelModel {
     this.settings = {};
     /** @type {Map<string, {status: string, synced: boolean, note: object|null, lines: Array, translation: {state: string, lines: Map<number, string>}}>} */
     this.lyrics = new Map();
-    this.seek = null;
   }
 
   /**
@@ -33,7 +30,6 @@ export class PanelModel {
       this.track = message.track || null;
       this.next = message.next || null;
       this.settings = message.settings || {};
-      if (this.seek && this.session && Number.isFinite(this.session.position_at) && this.session.position_at > this.seek.at) this.seek = null;
       this._prune();
       return 'state';
     }
@@ -73,19 +69,9 @@ export class PanelModel {
     return this.clock.now(localMs);
   }
 
-  /** Playback position in seconds, honouring a seek the user just made. */
+  /** Playback position in seconds, as the player last reported it. */
   position(localMs) {
-    const now = this.serverNow(localMs);
-    if (this.seek) {
-      if (now - this.seek.at > SEEK_HOLD_SECONDS) this.seek = null;
-      else return positionAt({ ...this.session, position: this.seek.position, position_at: this.seek.at }, now);
-    }
-    return positionAt(this.session, now);
-  }
-
-  /** The user jumped to `position`; show it at once, until the player confirms. */
-  seekTo(position, localMs) {
-    this.seek = { position, at: this.serverNow(localMs) };
+    return positionAt(this.session, this.serverNow(localMs));
   }
 
   /** Effective lyric offset: the shared setting wins over the card's legacy option. */

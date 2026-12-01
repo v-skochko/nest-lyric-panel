@@ -166,15 +166,14 @@ test('model: a track is ready when cover and lyrics are, and the sung line is tr
   assert.equal(model.ready(null, 0, 0, () => false), true);
 });
 
-test('model: a seek shows at once and yields to the next player report', () => {
+test('model: the position is always the one the player reported', () => {
   const model = new PanelModel();
   const state = (position, at) => ({ type: 'state', now: at, session: { state: 'playing', position, position_at: at, duration: 300 }, track: null, settings: {} });
   model.apply(state(10, 100), 0);
-  model.seekTo(120, 1000); // one second later, server time 101
-  assert.equal(model.position(2000), 121);
-  model.apply(state(119.5, 102), 2000); // the player confirms
-  assert.equal(model.seek, null);
+  assert.equal(model.position(1000), 11, 'one second later on the server clock');
+  model.apply(state(119.5, 102), 2000);
   assert.equal(model.position(2000), 119.5);
+  assert.equal('seekTo' in model, false, 'the screen keeps no position of its own');
 });
 
 test('texts: Ukrainian, English fallback and sync notes', () => {

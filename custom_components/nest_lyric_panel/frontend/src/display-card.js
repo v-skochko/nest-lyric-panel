@@ -315,7 +315,7 @@ export class NestLyricDisplay extends HTMLElement {
       this._canvas.className = 'cover';
       loadTextures(this._redraw);
     }
-    this._view = new LyricsView(root.querySelector('.lyrics-body'), { t: this._t, onSeek: (seconds) => this._seek(seconds) });
+    this._view = new LyricsView(root.querySelector('.lyrics-body'), { t: this._t });
     for (const button of root.querySelectorAll('.controls button')) button.addEventListener('click', () => this._pressed(button));
     this._layout = null;
     this._shown = undefined;
@@ -640,8 +640,6 @@ export class NestLyricDisplay extends HTMLElement {
   _renderLyrics(now) {
     const content = this._lyricsContent(now);
     this._view.show(content);
-    const session = this._model.session;
-    this._view.setCanSeek(Boolean(session && session.can && session.can.seek && session.seek));
     const problems = [];
     if (this._config.showProblems && content) {
       const lyrics = content.key ? this._model.lyricsFor(content.key) : null;
@@ -739,15 +737,6 @@ export class NestLyricDisplay extends HTMLElement {
       return;
     }
     this._call(command, session.control);
-  }
-
-  _seek(seconds) {
-    const session = this._model.session;
-    if (!session || !session.seek) return;
-    const position = Math.max(0, seconds - this._model.syncOffset(this._config.syncOffset));
-    this._model.seekTo(position, performance.now());
-    this._call('media_seek', session.seek, { seek_position: position });
-    this._tick();
   }
 
   _showVolume(sign, percent) {

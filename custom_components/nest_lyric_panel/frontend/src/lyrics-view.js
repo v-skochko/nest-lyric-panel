@@ -15,7 +15,6 @@ export const LYRICS_CSS = `
 .lv .lines{position:absolute;left:var(--nlp-inset-left);right:var(--nlp-inset-right);top:50%;text-align:center;transition:transform .35s ease;will-change:transform}
 .lv .line{font:700 22px/1.35 system-ui;opacity:.53;padding:6.24px 0;transition:opacity .25s}
 .lv .line.active{opacity:1}
-.lv .seekable .line:not(.empty){cursor:pointer}
 .lv .original{display:block;white-space:normal;overflow-wrap:anywhere;line-height:1.15}
 .lv .translation{display:block;font:400 16px/1.3 system-ui;color:var(--nlp-secondary);margin-top:4px;overflow-wrap:anywhere;transition:opacity .35s}
 .lv .translation:empty{display:none}
@@ -74,12 +73,11 @@ function textWidth(text, font) {
 export class LyricsView {
   /**
    * @param {HTMLElement} root
-   * @param {{t: (key: string, values?: object) => string, onSeek?: (seconds: number, index: number) => void}} options
+   * @param {{t: (key: string, values?: object) => string}} options
    */
-  constructor(root, { t, onSeek }) {
+  constructor(root, { t }) {
     this.root = root;
     this.t = t;
-    this.onSeek = onSeek;
     this.layout = 'column';
     this.content = null;
     this.signature = '';
@@ -87,7 +85,6 @@ export class LyricsView {
     this.box = null;
     this.centers = [];
     this.active = -2;
-    this.canSeek = false;
     this.fitWidth = 0;
     this.family = 'system-ui';
     root.classList.add('lv');
@@ -96,7 +93,6 @@ export class LyricsView {
     this.badge = element('div', 'badge');
     this.badge.hidden = true;
     root.append(this.badge);
-    root.addEventListener('click', (event) => this._clicked(event));
   }
 
   setTranslator(t) {
@@ -108,11 +104,6 @@ export class LyricsView {
     this.layout = layout;
     this.root.dataset.layout = layout;
     this._rebuild(false);
-  }
-
-  setCanSeek(flag) {
-    this.canSeek = Boolean(flag);
-    if (this.sheet) this.sheet.classList.toggle('seekable', this.canSeek && Boolean(this.content && this.content.synced));
   }
 
   /** Problems worth telling the user about; an empty list hides the badge. */
@@ -158,7 +149,6 @@ export class LyricsView {
     this.root.classList.toggle('plain', sheet.classList.contains('unsynced'));
     this.root.insertBefore(sheet, this.badge);
     this.sheet = sheet;
-    this.setCanSeek(this.canSeek);
     this.fit();
   }
 
@@ -355,16 +345,5 @@ export class LyricsView {
         if (this.box) this.box.style.transition = '';
       }));
     }
-  }
-
-  _clicked(event) {
-    if (!this.canSeek || !this.onSeek || !this.content || !this.content.synced || !this.box) return;
-    const line = event.target && event.target.closest ? event.target.closest('.line') : null;
-    if (!line || !this.box.contains(line) || line.classList.contains('empty')) return;
-    const index = Number(line.dataset.index);
-    const entry = this.content.lines[index];
-    if (!entry || !Number.isFinite(entry.t)) return;
-    this._position(index, true);
-    this.onSeek(entry.t, index);
   }
 }
