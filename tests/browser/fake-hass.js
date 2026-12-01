@@ -60,11 +60,8 @@ export function createHass({ language = 'en', version } = {}) {
 }
 
 export const session = (overrides = {}) => ({
-  source: 'media_player.source',
-  control: 'media_player.control',
-  volume: 'media_player.control',
+  player: 'media_player.player',
   state: 'playing',
-  control_state: 'playing',
   position: 0,
   position_at: Date.now() / 1000,
   duration: 240,

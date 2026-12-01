@@ -5,7 +5,7 @@ from conftest import player_attributes, settle
 from custom_components.nest_lyric_panel import cast_manager
 from custom_components.nest_lyric_panel.cast_manager import APP_ID, CastZone
 
-MA, CAST, WIIM, SCREEN = "media_player.ma", "media_player.cast", "media_player.wiim", "media_player.screen"
+MA, CAST, SCREEN = "media_player.ma", "media_player.cast", "media_player.screen"
 SENSOR = "sensor.kitchen_cast_status"
 
 
@@ -13,8 +13,7 @@ def zone_config(**changes):
     config = {
         "name": "Kitchen",
         "primary_player": MA,
-        "additional_players": [WIIM, CAST],
-        "control_player": WIIM,
+        "cast_player": CAST,
         "display": SCREEN,
         "dashboard_path": "lovelace",
         "dashboard_title": "Overview",
@@ -72,24 +71,29 @@ async def started(hass, hub, **changes):
     return zone
 
 
-async def test_music_shows_the_panel_and_the_zone_follows_the_audible_session(hass, hub, services):
+async def test_music_shows_the_panel_and_the_zone_follows_the_cast_session(hass, hub, services):
     panel_showing(hass, False)
-    hass.states.async_set(MA, "playing", player_attributes("Old Queue Song", "Other Band"))
+    hass.states.async_set(MA, "playing", player_attributes("Song", "Band", position=10))
     zone = await started(hass, hub)
     assert services == [("show", SCREEN, "lovelace", "nest-hub")]
     assert (zone.status, zone.reason) == ("showing", "panel_showing")
-    assert zone.source is None, "the amplifier has not confirmed any track yet"
+    assert zone.source == MA
 
-    hass.states.async_set(WIIM, "playing", player_attributes("Audible Song", "Band", position=0))
-    hass.states.async_set(CAST, "playing", player_attributes("Audible Song", "Band", position=12, app_name="YouTube Music"))
+    hass.states.async_set(CAST, "playing", player_attributes("Song", "Band", position=12, app_name="YouTube Music"))
     await settle(0.1)
-    assert zone.source == CAST and zone.active_source == CAST
+    assert zone.source == CAST
+    hass.states.async_set(CAST, "buffering", player_attributes("Song", "Band", position=12, app_name="YouTube Music"))
+    hass.states.async_set(MA, "playing", player_attributes("Network", "", position=0))
+    await settle(0.1)
+    assert zone.source == CAST, "a track change never hands the session to the other player"
+    hass.states.async_set(CAST, "playing", player_attributes("Song", "Band", position=12, app_name="YouTube Music"))
+    await settle(0.1)
 
     received = []
     hub.tracker_for(SENSOR).subscribe("screen", received.append)
     session = [message for message in received if message["type"] == "state"][-1]["session"]
-    assert (session["source"], session["control"], session["volume"]) == (CAST, WIIM, WIIM)
-    assert "seek" not in session and "seek" not in session["can"]
+    assert session["player"] == CAST
+    assert not {"source", "control", "volume", "control_state", "seek"} & set(session)
     assert session["position"] == 12
     assert len(services) == 1, "an owned panel is not cast again"
 
@@ -176,7 +180,7 @@ async def test_watchdog_shows_the_panel_again_when_its_card_goes_silent(hass, hu
         monkeypatch.setattr(cast_manager, name, value)
     panel_showing(hass)
     hass.states.async_set(MA, "playing", player_attributes("Song", "Band"))
-    zone = await started(hass, hub, control_player=None)
+    zone = await started(hass, hub)
     assert services == [] and zone.status == "showing"
 
     # The card on the Cast screen connects and reports.
@@ -210,7 +214,7 @@ async def test_watchdog_can_be_switched_off_and_ignores_ordinary_browsers(hass, 
         monkeypatch.setattr(cast_manager, name, 0.02)
     panel_showing(hass)
     hass.states.async_set(MA, "playing", player_attributes("Song", "Band"))
-    zone = await started(hass, hub, control_player=None, screen_watchdog=False)
+    zone = await started(hass, hub, screen_watchdog=False)
     hub.client_connected("screen-client-1", SENSOR, None, {"version": "0.11.0", "ua": "CrKey/1.56"})
     await settle(0.1)
     await zone.evaluate()
@@ -229,7 +233,7 @@ async def test_watchdog_gives_up_when_no_card_ever_reports(hass, hub, services, 
     monkeypatch.setattr(cast_manager, "SCREEN_RECAST_ATTEMPTS", 2)
     panel_showing(hass)
     hass.states.async_set(MA, "playing", player_attributes("Song", "Band"))
-    zone = await started(hass, hub, control_player=None)
+    zone = await started(hass, hub)
     for _ in range(6):
         await settle(0.05)
         await zone.evaluate()

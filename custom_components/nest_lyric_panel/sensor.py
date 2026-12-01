@@ -41,7 +41,6 @@ class ZoneSensor(SensorEntity):
         hub = self.zone.hub
         return {
             "active_player": self.zone.source or "",
-            "control_player": self.zone.config.get("control_player") or self.zone.config["primary_player"],
             "display": self.zone.display,
             "reason": self.zone.reason,
             "screen": self.zone.screen,

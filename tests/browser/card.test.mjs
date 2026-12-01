@@ -35,7 +35,7 @@ const START = `
   const A = t.track('A', { state: 'ready', url: t.cover('A', '#246') });
   const B = t.track('B', { state: 'ready', url: t.cover('B', '#a42') });
   t.lyrics('a', t.lines(['alpha one', 'alpha two', 'alpha three']));
-  t.state({ track: A, session: { position: 2, state: 'paused', control_state: 'paused' } });
+  t.state({ track: A, session: { position: 2, state: 'paused' } });
   await t.sleep(900);
 `;
 
@@ -72,7 +72,7 @@ test('previous covers pile up behind the current one, three at most and never tw
     const tracks = { A: t.track('A', cover('A', '#246')), B: t.track('B', cover('B', '#a42')), C: t.track('C', cover('C', '#4a2')), D: t.track('D', cover('D', '#aa2')), E: t.track('E', cover('E', '#a2a')) };
     const play = async (track, key) => {
       t.lyrics(key, t.lines([key + ' one']));
-      t.state({ track, session: { position: 0, state: 'paused', control_state: 'paused' } });
+      t.state({ track, session: { position: 0, state: 'paused' } });
       await t.sleep(700);
       return t.seen();
     };
@@ -153,7 +153,7 @@ test('translations arrive in reserved space: no line moves and nothing is rebuil
     const A = t.track('A');
     const entries = t.lines(['first line here', 'second line here', 'third line here', 'fourth line here']);
     t.lyrics('a', entries, { translation: { state: 'pending', lines: [] } });
-    t.state({ track: A, session: { position: 6, state: 'paused', control_state: 'paused' }, settings: { sync_offset: 0, translation: true } });
+    t.state({ track: A, session: { position: 6, state: 'paused' }, settings: { sync_offset: 0, translation: true } });
     await t.sleep(900);
     const sheet = t.q('.sheet');
     const tops = () => t.all('.line').map((line) => line.getBoundingClientRect().top);
@@ -209,10 +209,10 @@ test('the shared sync offset shifts the lyrics; the card option is only a fallba
   const page = await open('offset=10');
   const result = await page.evaluate(`(async () => {
     t.lyrics('a', [{ t: 1, x: 'one' }, { t: 3, x: 'two' }, { t: 13, x: 'three' }]);
-    t.state({ track: t.track('A'), session: { position: 3.5, state: 'paused', control_state: 'paused' }, settings: { sync_offset: null } });
+    t.state({ track: t.track('A'), session: { position: 3.5, state: 'paused' }, settings: { sync_offset: null } });
     await t.sleep(700);
     const fallback = t.seen().active;
-    t.state({ track: t.track('A'), session: { position: 3.5, state: 'paused', control_state: 'paused' }, settings: { sync_offset: 0 } });
+    t.state({ track: t.track('A'), session: { position: 3.5, state: 'paused' }, settings: { sync_offset: 0 } });
     await t.sleep(300);
     return { fallback, shared: t.seen().active };
   })()`);
@@ -225,7 +225,7 @@ test('lyric options are read from the top level, where the editor writes them no
   const page = await open('offset=10&flat=1');
   const active = await page.evaluate(`(async () => {
     t.lyrics('a', [{ t: 1, x: 'one' }, { t: 3, x: 'two' }, { t: 13, x: 'three' }]);
-    t.state({ track: t.track('A'), session: { position: 3.5, state: 'paused', control_state: 'paused' }, settings: { sync_offset: null } });
+    t.state({ track: t.track('A'), session: { position: 3.5, state: 'paused' }, settings: { sync_offset: null } });
     await t.sleep(700);
     return t.seen().active;
   })()`);
@@ -259,7 +259,7 @@ test('volume: the number changes on every press and the latest value is sent', a
     return { shown, sent, duringHold, down, afterTrack: t.seen().volume, sign: t.q('.volume-sign').textContent, shifts };
   })()`);
   assert.deepEqual(result.shown, ['27', '30', '33'], 'each press shows immediately');
-  assert.deepEqual(result.sent, [['media_player.control', 0.27], ['media_player.control', 0.33]]);
+  assert.deepEqual(result.sent, [['media_player.player', 0.27], ['media_player.player', 0.33]]);
   assert.equal(result.duringHold, '33');
   assert.equal(result.down, '30');
   assert.equal(result.sign, '−');
@@ -277,7 +277,7 @@ test('the left section keeps its shape: playing, paused without a length, no alb
     await t.sleep(800);
     const playing = { blocks: t.blocks(), elapsed: t.q('.elapsed').textContent, duration: t.q('.duration').textContent, fill: t.q('.progress-fill').getBoundingClientRect().width };
     // A paused player that no longer reports the length of its track.
-    t.state({ track: A, session: { position: 20, duration: null, state: 'paused', control_state: 'paused' } });
+    t.state({ track: A, session: { position: 20, duration: null, state: 'paused' } });
     await t.sleep(300);
     const paused = { blocks: t.blocks(), duration: t.q('.duration').textContent, fill: t.q('.progress-fill').getBoundingClientRect().width };
     t.lyrics('b', t.lines(['bravo one']));
@@ -424,7 +424,7 @@ test('the cover canvas is sharp but bounded; on black the sleeves behind get a l
       // Three black covers behind a black one: the hardest case for a black screen.
       for (const name of ['P', 'Q', 'R', 'S']) {
         t.lyrics(name.toLowerCase(), t.lines([name + ' one']));
-        t.state({ track: t.track(name, { state: 'ready', url: t.cover(name, '#050505') }), session: { position: 0, state: 'paused', control_state: 'paused' } });
+        t.state({ track: t.track(name, { state: 'ready', url: t.cover(name, '#050505') }), session: { position: 0, state: 'paused' } });
         await t.sleep(700);
       }
       await t.sleep(300);
@@ -437,7 +437,7 @@ test('the cover canvas is sharp but bounded; on black the sleeves behind get a l
   assert.ok(edge.light <= 30, 'light theme: unchanged, the shadow does that work: ' + edge.light);
 });
 
-test('buttons command the control player; a tap on a line changes nothing', async () => {
+test('buttons command the session player; a tap on a line changes nothing', async () => {
   const page = await open();
   const result = await page.evaluate(`(async () => {
     t.lyrics('a', t.lines(['one', 'two', 'three']));
@@ -462,8 +462,8 @@ test('buttons command the control player; a tap on a line changes nothing', asyn
   assert.equal(result.icon, 'mdi:pause');
   assert.equal(result.label, 'Pause');
   assert.deepEqual(result.calls, [
-    ['media_next_track', 'media_player.control'],
-    ['media_play_pause', 'media_player.control'],
+    ['media_next_track', 'media_player.player'],
+    ['media_play_pause', 'media_player.player'],
   ]);
   assert.equal(result.active, 'one', 'the line being sung stays highlighted');
   assert.notEqual(result.cursor, 'pointer');
@@ -476,7 +476,7 @@ for (const [theme, line, background] of [['dark', 'rgb(56, 56, 56)', 'rgb(0, 0, 
     const page = await open(`theme=${theme}`);
     const result = await page.evaluate(`(async () => {
       t.lyrics('a', t.lines(['one two three four', 'five six', 'seven']));
-      t.state({ track: t.track('A'), session: { position: 6, state: 'paused', control_state: 'paused' } });
+      t.state({ track: t.track('A'), session: { position: 6, state: 'paused' } });
       await t.sleep(800);
       const stage = t.q('.stage').getBoundingClientRect();
       const lyrics = t.q('.lyrics');
@@ -600,7 +600,7 @@ test('layouts: automatic by width, the lyrics-only card, and the editor form', a
   const lyricsOnly = await open('tag=nest-lyric-panel-card&mode=&width=400');
   const card = await lyricsOnly.evaluate(`(async () => {
     t.lyrics('a', t.lines(['one', 'two']));
-    t.state({ track: t.track('A'), session: { position: 2, state: 'paused', control_state: 'paused' } });
+    t.state({ track: t.track('A'), session: { position: 2, state: 'paused' } });
     await t.sleep(700);
     const invalid = (config, tag) => { try { document.createElement(tag).setConfig(config); return false; } catch (error) { return true; } };
     return {

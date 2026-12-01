@@ -17,7 +17,7 @@ from .const import (
     SCREEN_RECAST_MIN_SECONDS,
     SCREEN_SILENCE_SECONDS,
 )
-from .session import SourceSelector
+from .session import choose_source
 
 if TYPE_CHECKING:
     from .hub import PanelHub
@@ -42,15 +42,16 @@ _STICKY_FAILURES = ("mute_unconfirmed", "cast_request_failed", "cast_not_confirm
 
 
 class CastZone:
-    """One room: its sources, its screen and the session shown on it."""
+    """One room: its player, the Cast entity of the same speaker, its screen and the session shown on it."""
 
     def __init__(self, hass: Any, config: dict, hub: PanelHub | None = None) -> None:
         self.hass = hass
         self.config = config
         self.hub = hub
         self.display = config["display"]
-        self.policy = CastPolicy(tuple(dict.fromkeys([config["primary_player"], *config.get("additional_players", [])])))
-        self.selector = SourceSelector(config.get("control_player"))
+        self.player: str = config["primary_player"]
+        self.cast_player: str | None = config.get("cast_player") or None
+        self.policy = CastPolicy(tuple(entity for entity in (self.player, self.cast_player) if entity))
         self.source: str | None = None
         self.target: str | None = None  # entity_id of the status sensor, set by the hub
         self.lock = asyncio.Lock()
@@ -66,14 +67,9 @@ class CastZone:
         self.recasts = 0
         self.cast_failures = 0
 
-    @property
-    def active_source(self) -> str | None:
-        """The source chosen at the last state change; reading it has no side effects."""
-        return self.source
-
-    def select_source(self, now: float | None = None) -> str | None:
-        """Re-evaluate which player the zone follows."""
-        self.source = self.selector.select(self.hass.states.get, self.policy.playing, time.monotonic() if now is None else now)
+    def select_source(self) -> str | None:
+        """Re-evaluate which of the two players the zone follows."""
+        self.source = choose_source(self.hass.states.get, self.player, self.cast_player)
         return self.source
 
     def start(self) -> None:
@@ -82,9 +78,8 @@ class CastZone:
             state = self.hass.states.get(entity)
             if state and state.state == "playing":
                 self.policy.update_source(entity, True, now)
-        self.select_source(now)
-        control = self.config.get("control_player")
-        watched = list(dict.fromkeys([*self.policy.sources, self.display, *([control] if control else [])]))
+        self.select_source()
+        watched = [*self.policy.sources, self.display]
         self.unsubscribers.append(async_track_state_change_event(self.hass, watched, self.changed))
         self.unsubscribers.append(async_track_time_interval(self.hass, self.tick, timedelta(seconds=5)))
         self.hass.async_create_task(self.evaluate())

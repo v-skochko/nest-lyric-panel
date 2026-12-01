@@ -62,7 +62,7 @@ queueMicrotask(() => {
   connection.push(lyrics);
   connection.push(stateMessage(VERSION, {
     track,
-    session: { position: at, position_at: Date.now() / 1000, state: query.get('paused') ? 'paused' : 'playing', control_state: query.get('paused') ? 'paused' : 'playing', duration: 246 },
+    session: { position: at, position_at: Date.now() / 1000, state: query.get('paused') ? 'paused' : 'playing', duration: 246 },
     settings: { sync_offset: 0, translation: translated },
   }));
 });

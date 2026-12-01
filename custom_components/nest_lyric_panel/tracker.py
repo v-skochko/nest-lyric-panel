@@ -27,7 +27,7 @@ from .const import (
 )
 from .lyrics import LyricsResult, sync_decision
 from .queue import NextTrack, async_next_track, provider_for
-from .session import Roles, resolve_roles, session_payload
+from .session import session_payload
 from .track import TrackRef, track_from_attributes
 from .translation import PRIORITY_CURRENT, PRIORITY_NEXT
 
@@ -57,7 +57,7 @@ class SessionTracker:
         self._tasks: set[asyncio.Task] = set()
         self._started = False
 
-        self._roles: Roles | None = None
+        self._player: str | None = None
         self._identity: tuple[str, str] | None = None
         self._pending: Any = _UNSET
         self._pending_at = 0.0
@@ -186,8 +186,7 @@ class SessionTracker:
         if not self._started:
             return
         source = self._source()
-        control = self.zone.config.get("control_player") if self.zone is not None else None
-        self._roles = resolve_roles(source, control, self.hass.states.get) if source else None
+        self._player = source
         state = self.hass.states.get(source) if source else None
         track = track_from_attributes(state.attributes) if state is not None else None
         identity = (source, track.display_key) if source and track else None
@@ -237,8 +236,7 @@ class SessionTracker:
         self._content_id = str((state.attributes.get("media_content_id") if state is not None else "") or "")
         # Only a change on the same source can leave a stale position behind.
         self._changed_at = (self._pending_at or time.time()) if same_source and previous_track is not None else None
-        control = self.zone.config.get("control_player") if self.zone is not None else None
-        self._roles = resolve_roles(source, control, self.hass.states.get) if source else None
+        self._player = source
 
         self._cancel("lyrics_retry")
         self._cancel("duration")
@@ -381,7 +379,7 @@ class SessionTracker:
         self._retained = wanted
 
     def _position_now(self) -> float | None:
-        payload = session_payload(self._roles, self.hass.states.get, self._changed_at) if self._roles else None
+        payload = session_payload(self._player, self.hass.states.get, self._changed_at) if self._player else None
         if not payload or payload["position"] is None:
             return None
         position = payload["position"]
@@ -495,23 +493,15 @@ class SessionTracker:
 
     @callback
     def _update_artwork(self) -> None:
-        track, roles = self._track, self._roles
-        if track is None or roles is None:
+        track, entity = self._track, self._player
+        if track is None or entity is None:
             return
-        state = self.hass.states.get(roles.source)
+        state = self.hass.states.get(entity)
         picture = state.attributes.get("entity_picture") if state is not None else None
-        entity = roles.source
         if picture:
             self._art_previous = (picture, track.album)
         if self._art_locked:
             return
-        if picture:
-            pass
-        elif roles.control != roles.source:
-            # The amplifier may carry the cover when the session entity has none.
-            control = self.hass.states.get(roles.control)
-            if control is not None and track_from_attributes(control.attributes) == track:
-                picture, entity = control.attributes.get("entity_picture"), roles.control
 
         if self._art_picture is None:
             # First look after a track change: a cover prepared in advance (or
@@ -587,19 +577,19 @@ class SessionTracker:
     @callback
     def _refresh_next(self) -> None:
         self._cancel("next")
-        roles = self._roles
-        if roles is None or self._track is None or provider_for(self.hass, roles.source) is None:
+        player = self._player
+        if player is None or self._track is None or provider_for(self.hass, player) is None:
             if self._next is not None:
                 self._next, self._next_art_url, self._prepared_for = None, None, None
                 self._retain_translations()
                 self._push_state()
             return
-        self._spawn(self._load_next(roles.source), "next")
+        self._spawn(self._load_next(player), "next")
         self._later("next", NEXT_TRACK_REFRESH_SECONDS, self._refresh_next)
 
     async def _load_next(self, source: str) -> None:
         upcoming = await async_next_track(self.hass, source)
-        if self._roles is None or self._roles.source != source:
+        if self._player != source:
             return
         if upcoming is not None and self._track is not None and upcoming.track.display_key == self._track.display_key:
             upcoming = None  # the queue has not advanced yet (or repeats one track)
@@ -634,14 +624,14 @@ class SessionTracker:
     # -- messages ----------------------------------------------------------
 
     def _state_message(self) -> dict[str, Any]:
-        track, roles = self._track, self._roles
+        track, player = self._track, self._player
         settings = self._settings()
         upcoming = self._next
         return {
             "type": "state",
             "version": VERSION,
             "now": time.time(),
-            "session": session_payload(roles, self.hass.states.get, self._changed_at) if roles else None,
+            "session": session_payload(player, self.hass.states.get, self._changed_at) if player else None,
             "track": {
                 "key": track.display_key,
                 "title": track.title,

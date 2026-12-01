@@ -64,7 +64,7 @@ Add this address yourself as a **JavaScript module**. It never changes between v
 ## 📺 Show the panel on a Nest Hub or TV
 
 1. Create a dashboard view for the screen with the **Nest Lyric Display** card on it.
-2. Open **Settings → Devices & services → Nest Lyric Panel** and add a **Cast zone**: choose the main player, the Cast display, the dashboard and the view.
+2. Open **Settings → Devices & services → Nest Lyric Panel** and add a **Cast zone**: choose the speaker's player, optionally its Cast entity (needed for YouTube Music and other Cast apps), the Cast display, the dashboard and the view.
 3. Edit the card and select the zone's **Cast status** sensor as its source.
 4. Start music. The panel appears on the display and closes a while after the music stops.
 
@@ -73,7 +73,7 @@ Every zone is a device with its own page:
 - **Show on the display automatically** — switch it off and music no longer shows the panel by itself.
 - **Show on the display** and **Remove from the display** — two buttons for dashboards and automations. A removed panel stays away until playback starts anew.
 - **Cast status** — what the zone is doing and why.
-- Settings, grouped by their first word: **Display**, **Panel** (dashboard and view), **Player** (primary, additional, YouTube control) and **Startup** (mute the display while starting, restart it when it stops responding).
+- Settings, grouped by their first word: **Display**, **Panel** (dashboard and view), **Player** (main and Cast) and **Startup** (mute the display while starting, restart it when it stops responding).
 
 ## 🌍 Optional translation
 

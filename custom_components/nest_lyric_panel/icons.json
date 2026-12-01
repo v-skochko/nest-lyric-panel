@@ -13,11 +13,8 @@
       "primary_player": {
         "default": "mdi:speaker"
       },
-      "additional_player": {
-        "default": "mdi:speaker"
-      },
-      "control_player": {
-        "default": "mdi:youtube"
+      "cast_player": {
+        "default": "mdi:cast-audio"
       }
     },
     "switch": {

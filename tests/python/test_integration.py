@@ -224,16 +224,15 @@ def zone_flow(hass, entry, views=({"path": "nest-hub", "title": "Nest Hub"}, {"t
 ZONE = {"name": "Kitchen", "primary_player": "media_player.ma", "display": "media_player.screen", "dashboard_path": "lovelace"}
 
 
-async def test_zone_flow_creates_a_zone_and_keeps_the_two_extra_player_slots(hass):
+async def test_zone_flow_creates_a_zone_with_a_player_and_its_cast_entity(hass):
     flow = zone_flow(hass, config_entry())
     assert (await flow.async_step_user())["type"] == "form"
-    step = await flow.async_step_user({**ZONE, "additional_player_2": "media_player.cast"})
+    step = await flow.async_step_user({**ZONE, "cast_player": "media_player.cast"})
     assert step["step_id"] == "view"
     result = await flow.async_step_view({"view_path": "nest-hub"})
     assert (result["type"], result["title"], result["unique_id"]) == ("create_entry", "Kitchen", "media_player.screen")
     assert result["data"]["view_title"] == "Nest Hub"
-    assert result["data"]["additional_player_slots"] == [None, "media_player.cast"]
-    assert result["data"]["additional_players"] == ["media_player.cast"]
+    assert (result["data"]["primary_player"], result["data"]["cast_player"]) == ("media_player.ma", "media_player.cast")
 
 
 async def test_zone_flow_rejects_conflicting_players_and_missing_views(hass):
@@ -242,8 +241,8 @@ async def test_zone_flow_rejects_conflicting_players_and_missing_views(hass):
     assert (await flow.async_step_user(dict(ZONE)))["errors"] == {"display": "display_in_use"}
 
     flow = zone_flow(hass, config_entry())
-    assert (await flow.async_step_user({**ZONE, "additional_player_1": "media_player.ma"}))["errors"] == {"base": "duplicate_player"}
-    assert (await flow.async_step_user({**ZONE, "additional_player_1": "media_player.screen"}))["errors"] == {"display": "source_is_display"}
+    assert (await flow.async_step_user({**ZONE, "cast_player": "media_player.ma"}))["errors"] == {"base": "duplicate_player"}
+    assert (await flow.async_step_user({**ZONE, "cast_player": "media_player.screen"}))["errors"] == {"display": "source_is_display"}
     await flow.async_step_user(dict(ZONE))
     assert (await flow.async_step_view({"view_path": "gone"}))["errors"] == {"base": "invalid_view"}
 
@@ -258,21 +257,20 @@ def test_translation_endpoint_addresses():
         assert not _valid_url(bad), bad
 
 
-async def test_zone_snapshot_uses_the_roles_of_the_zone(hass, hub):
+async def test_zone_snapshot_follows_the_player_the_zone_chose(hass, hub):
     """A Cast zone hands the same snapshot to every screen that names its status sensor."""
     from custom_components.nest_lyric_panel.cast_manager import CastZone
 
     hass.data[DOMAIN] = hub
-    hass.states.async_set("media_player.wiim", "playing", player_attributes("Audible Song", "Band"))
+    hass.states.async_set("media_player.ma", "playing", player_attributes("Audible Song", "Band", position=5))
     hass.states.async_set("media_player.cast", "playing", player_attributes("Audible Song", "Band", app_name="YouTube Music", position=7))
-    zone = CastZone(hass, {"name": "Kitchen", "primary_player": "media_player.ma", "additional_players": ["media_player.cast"], "control_player": "media_player.wiim", "display": "media_player.screen", "dashboard_path": "lovelace", "view_path": "nest-hub", "view_title": "Nest Hub", "enabled": False}, hub)
-    zone.policy.update_source("media_player.cast", True, 1.0)
-    zone.select_source(2.0)
+    zone = CastZone(hass, {"name": "Kitchen", "primary_player": "media_player.ma", "cast_player": "media_player.cast", "display": "media_player.screen", "dashboard_path": "lovelace", "view_path": "nest-hub", "view_title": "Nest Hub", "enabled": False}, hub)
+    zone.select_source()
     hub.register_zone("sensor.kitchen_cast_status", zone)
     connection = Connection()
     subscribe(hass, connection, target="sensor.kitchen_cast_status")
     session = connection.events[-1]["session"]
-    assert (session["source"], session["control"], session["position"]) == ("media_player.cast", "media_player.wiim", 7)
+    assert (session["player"], session["position"]) == ("media_player.cast", 7)
 
 
 async def test_screens_of_a_zone_survive_its_reload(hass, hub):
@@ -287,7 +285,7 @@ async def test_screens_of_a_zone_survive_its_reload(hass, hub):
     def zone():
         created = CastZone(hass, dict(config), hub)
         created.policy.update_source("media_player.ma", True, 1.0)
-        created.select_source(2.0)
+        created.select_source()
         return created
 
     hub.register_zone(target, zone())

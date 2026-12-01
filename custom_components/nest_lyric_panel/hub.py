@@ -417,8 +417,7 @@ class PanelHub:
             return
         # A card on a zone's screen may name the zone or one of its players.
         for target, zone in self.zones.items():
-            players = {zone.config.get("primary_player"), zone.config.get("control_player"), *zone.config.get("additional_players", [])}
-            if client.target == target or client.target in players:
+            if client.target and client.target in (target, zone.player, zone.cast_player):
                 self._screen_seen[target] = client.last_seen
                 zone.screen_reported()
 
