@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.16.1
+
+### What changed
+
+- **A new logo: an egg with a line of lyrics**, the line being sung drawn as a wave. It is the icon on the integration page and in the Marketplace, in the README and in the social preview.
+- **"Searching for lyrics" shows a magnifier moving over the egg's lines.** It stands still when the screen asks for reduced motion.
+- **"Lyrics not found" shows the egg with faded lines and a cross**, so it no longer looks like the search is still going on.
+- The README shows the panel on a Nest Hub and on a TV, and the three cover styles side by side.
+
 ## 0.16.0
 
 ### What changed
