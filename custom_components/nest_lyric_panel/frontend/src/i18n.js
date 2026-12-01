@@ -17,7 +17,6 @@ const STRINGS = {
   duration_mismatch: ['Без синхронізації: різниця {delta} с', 'Unsynced: duration differs by {delta} s'],
   source_unavailable: ['Джерело лірики недоступне', 'Lyrics source unavailable'],
   translation_unavailable: ['Переклад недоступний', 'Translation unavailable'],
-  seek_hint: ['Перейти до цього рядка', 'Jump to this line'],
   not_connected: ['Немає зв’язку з Nest Lyric Panel', 'Nest Lyric Panel is not connected'],
 };
 

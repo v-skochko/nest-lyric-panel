@@ -1,8 +1,8 @@
 """One playback session per zone or player.
 
 A session answers every "which player?" question in one place: where the track
-and its position come from, and which entity receives transport, volume and
-seek commands. The screen never decides this itself.
+and its position come from, and which entity receives transport and volume
+commands. The screen never decides this itself.
 
 Pure Python: states are read through a ``get_state`` callable returning objects
 with ``state`` and ``attributes``, so no Home Assistant import is needed.
@@ -20,7 +20,6 @@ ACTIVE_STATES = ("playing", "buffering", "paused")
 UNUSABLE_STATES = ("unavailable", "unknown")
 
 FEATURE_PAUSE = 1
-FEATURE_SEEK = 2
 FEATURE_VOLUME_SET = 4
 FEATURE_PREVIOUS = 16
 FEATURE_NEXT = 32
@@ -116,7 +115,6 @@ class Roles:
     source: str
     control: str
     volume: str
-    seek: str
 
 
 def resolve_roles(source: str, control_player: str | None, get_state: GetState) -> Roles:
@@ -133,7 +131,7 @@ def resolve_roles(source: str, control_player: str | None, get_state: GetState) 
         hardware = get_state(control_player)
         if "youtube" in app and hardware is not None and hardware.state in ACTIVE_STATES:
             control = control_player
-    return Roles(source=source, control=control, volume=control, seek=source)
+    return Roles(source=source, control=control, volume=control)
 
 
 def _features(state: Any) -> int:
@@ -143,11 +141,10 @@ def _features(state: Any) -> int:
         return 0
 
 
-def capabilities(control_state: Any, seek_state: Any) -> dict[str, bool]:
-    """What the buttons may do, from the players' supported features."""
+def capabilities(control_state: Any) -> dict[str, bool]:
+    """What the buttons may do, from the control player's supported features."""
     usable = control_state is not None and control_state.state not in UNUSABLE_STATES
     bits = _features(control_state) if usable else 0
-    seek_usable = seek_state is not None and seek_state.state in ACTIVE_STATES
     return {
         "play": bool(bits & FEATURE_PLAY),
         "pause": bool(bits & FEATURE_PAUSE),
@@ -155,7 +152,6 @@ def capabilities(control_state: Any, seek_state: Any) -> dict[str, bool]:
         "next": bool(bits & FEATURE_NEXT),
         "volume_set": bool(bits & FEATURE_VOLUME_SET),
         "volume_step": bool(bits & FEATURE_VOLUME_STEP),
-        "seek": bool(seek_usable and _features(seek_state) & FEATURE_SEEK),
     }
 
 
@@ -218,7 +214,6 @@ def session_payload(roles: Roles, get_state: GetState, changed_at: float | None 
         "source": roles.source,
         "control": roles.control,
         "volume": roles.volume,
-        "seek": roles.seek,
         # "state" drives the position clock, so it belongs to the source. The
         # play/pause button follows the player that receives the commands.
         "state": source.state,
@@ -228,5 +223,5 @@ def session_payload(roles: Roles, get_state: GetState, changed_at: float | None 
         "duration": duration if duration and duration > 0 else None,
         "volume_level": level,
         "muted": muted,
-        "can": capabilities(control, get_state(roles.seek)),
+        "can": capabilities(control),
     }

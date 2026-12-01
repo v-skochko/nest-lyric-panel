@@ -437,7 +437,7 @@ test('the cover canvas is sharp but bounded; on black the sleeves behind get a l
   assert.ok(edge.light <= 30, 'light theme: unchanged, the shadow does that work: ' + edge.light);
 });
 
-test('buttons command the control player; a tap on a line seeks the source', async () => {
+test('buttons command the control player; a tap on a line changes nothing', async () => {
   const page = await open();
   const result = await page.evaluate(`(async () => {
     t.lyrics('a', t.lines(['one', 'two', 'three']));
@@ -447,17 +447,14 @@ test('buttons command the control player; a tap on a line seeks the source', asy
     t.q('[data-command="media_next_track"]').click();
     t.q('[data-command="media_play_pause"]').click();
     t.all('.line')[2].click();
+    await t.sleep(50);
     const active = t.seen().active;
-    await t.sleep(50);
     const cursor = getComputedStyle(t.all('.line')[2]).cursor;
-    // a player that cannot seek ignores the tap
-    t.state({ track: t.track('A'), session: { position: 1.5, can: { play: true, pause: true, previous: false, next: true, volume_set: true, volume_step: false, seek: false } }, settings: { sync_offset: 0.5 } });
+    t.state({ track: t.track('A'), session: { position: 1.5, can: { play: true, pause: true, previous: false, next: true, volume_set: true, volume_step: false } }, settings: { sync_offset: 0.5 } });
     await t.sleep(200);
-    t.all('.line')[0].click();
-    await t.sleep(50);
     return {
       icon, active, cursor,
-      calls: t.calls.map((call) => [call.service, call.data.entity_id, call.data.seek_position]),
+      calls: t.calls.map((call) => [call.service, call.data.entity_id]),
       previousDisabled: t.q('[data-command="media_previous_track"]').disabled,
       label: t.q('.play').getAttribute('aria-label'),
     };
@@ -465,12 +462,11 @@ test('buttons command the control player; a tap on a line seeks the source', asy
   assert.equal(result.icon, 'mdi:pause');
   assert.equal(result.label, 'Pause');
   assert.deepEqual(result.calls, [
-    ['media_next_track', 'media_player.control', null],
-    ['media_play_pause', 'media_player.control', null],
-    ['media_seek', 'media_player.source', 8.5],
+    ['media_next_track', 'media_player.control'],
+    ['media_play_pause', 'media_player.control'],
   ]);
-  assert.equal(result.active, 'three', 'the tapped line is highlighted at once');
-  assert.equal(result.cursor, 'pointer');
+  assert.equal(result.active, 'one', 'the line being sung stays highlighted');
+  assert.notEqual(result.cursor, 'pointer');
   assert.ok(result.previousDisabled);
   await done(page);
 });

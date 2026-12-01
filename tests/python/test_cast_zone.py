@@ -88,7 +88,8 @@ async def test_music_shows_the_panel_and_the_zone_follows_the_audible_session(ha
     received = []
     hub.tracker_for(SENSOR).subscribe("screen", received.append)
     session = [message for message in received if message["type"] == "state"][-1]["session"]
-    assert (session["source"], session["control"], session["volume"], session["seek"]) == (CAST, WIIM, WIIM, CAST)
+    assert (session["source"], session["control"], session["volume"]) == (CAST, WIIM, WIIM)
+    assert "seek" not in session and "seek" not in session["can"]
     assert session["position"] == 12
     assert len(services) == 1, "an owned panel is not cast again"
 
