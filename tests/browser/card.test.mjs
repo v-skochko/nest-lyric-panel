@@ -392,22 +392,22 @@ test('the left section is sized by the height of the screen, the same for every 
 });
 
 test('playback buttons: hidden where there is nothing to press with, or by choice', async () => {
-  // What a TV answers when asked whether it has any pointer.
-  const none = `const real = window.matchMedia.bind(window); window.matchMedia = (query) => (query === '(any-pointer: none)' ? { matches: true, media: query, addEventListener() {}, removeEventListener() {} } : real(query));`;
-  const shown = async (query, init) => {
-    const page = await open(query, { width: 1024, height: 600 }, init ? { init } : {});
+  // A touch screen such as a Nest Hub, or a TV with nothing to press with: pinned by the harness.
+  const shown = async (query, pointer = 'touch') => {
+    const page = await open(query, { width: 1024, height: 600 }, { pointer });
     const result = await page.evaluate(`(async () => {
       ${START}
-      return { buttons: getComputedStyle(t.q('.controls')).display !== 'none', progress: getComputedStyle(t.q('.progress')).display !== 'none', names: Math.round(t.q('.now-playing').getBoundingClientRect().height), fits: t.q('.side').scrollHeight <= t.q('.side').clientHeight };
+      return { pointer: t.card._describe().pointer, buttons: getComputedStyle(t.q('.controls')).display !== 'none', progress: getComputedStyle(t.q('.progress')).display !== 'none', names: Math.round(t.q('.now-playing').getBoundingClientRect().height), fits: t.q('.side').scrollHeight <= t.q('.side').clientHeight };
     })()`);
     await done(page);
     return result;
   };
-  const desktop = await shown('');
-  const television = await shown('', none);
-  assert.deepEqual([desktop.buttons, television.buttons], [true, false], 'automatic: a screen without touch or mouse shows no buttons');
-  assert.ok(television.progress && television.fits && television.names > desktop.names + 50, 'the bar stays and the names take the room');
-  assert.equal((await shown('controls=always', none)).buttons, true);
+  const touch = await shown('');
+  const television = await shown('', 'none');
+  assert.deepEqual([touch.pointer, television.pointer], ['coarse', 'none'], 'the card sees the pointer the harness emulates');
+  assert.deepEqual([touch.buttons, television.buttons], [true, false], 'automatic: a screen without touch or mouse shows no buttons');
+  assert.ok(television.progress && television.fits && television.names > touch.names + 50, 'the bar stays and the names take the room');
+  assert.equal((await shown('controls=always', 'none')).buttons, true);
   assert.equal((await shown('controls=never')).buttons, false);
 });
 
