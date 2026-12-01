@@ -19,9 +19,8 @@ class PolicyTest(unittest.TestCase):
         self.assertEqual(p.decision(30, False, True), 'cast')
         p.update_source('extra', True, 31)
         p.update_source('main', True, 32)
-        self.assertEqual(p.active_source, 'extra')
         p.update_source('extra', False, 33)
-        self.assertEqual(p.active_source, 'main')
+        self.assertEqual(p.playing, {'main': 0})
         self.assertEqual(p.decision(34, True, True), 'showing')
         self.assertEqual(p.decision(34, False, False), 'unavailable')
 

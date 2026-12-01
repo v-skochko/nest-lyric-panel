@@ -193,8 +193,8 @@ export class NestLyricDisplay extends HTMLElement {
     this._transition = new TrackTransition();
     this._images = new ImageLoader(() => this._invalidate());
     this._volume = new VolumeController({
-      setLevel: (level) => this._call('volume_set', this._model.session && this._model.session.volume, { volume_level: level }),
-      stepBy: (direction) => this._call(direction > 0 ? 'volume_up' : 'volume_down', this._model.session && this._model.session.volume),
+      setLevel: (level) => this._call('volume_set', this._model.session && this._model.session.player, { volume_level: level }),
+      stepBy: (direction) => this._call(direction > 0 ? 'volume_up' : 'volume_down', this._model.session && this._model.session.player),
     });
     this._client = new SessionClient({
       onMessage: (message) => this._onMessage(message),
@@ -434,7 +434,7 @@ export class NestLyricDisplay extends HTMLElement {
     if (model.version && model.version !== VERSION) this._versionMismatch(model.version);
     const session = model.session;
     const can = (session && session.can) || {};
-    this._volume.configure(session ? session.volume : null, { canSet: can.volume_set, canStep: can.volume_step });
+    this._volume.configure(session ? session.player : null, { canSet: can.volume_set, canStep: can.volume_step });
     const shown = session ? this._volume.report(session.volume_level, performance.now()) : null;
     if (shown) this._showVolume(shown.sign, shown.percent);
     if (model.next && model.next.artwork_url) this._images.load(this._url(model.next.artwork_url));
@@ -653,7 +653,8 @@ export class NestLyricDisplay extends HTMLElement {
   _renderControls() {
     const session = this._model.session;
     const can = (session && session.can) || {};
-    const playing = Boolean(session && session.control_state === 'playing');
+    // A Cast session buffers at every track change; the button must not flicker.
+    const playing = Boolean(session && (session.state === 'playing' || session.state === 'buffering'));
     for (const button of this.shadowRoot.querySelectorAll('.controls button')) {
       const command = button.dataset.command;
       let allowed;
@@ -736,7 +737,7 @@ export class NestLyricDisplay extends HTMLElement {
       this._volumeSettleTimer = setTimeout(() => this._tick(), this._volume.holdMs + 50);
       return;
     }
-    this._call(command, session.control);
+    this._call(command, session.player);
   }
 
   _showVolume(sign, percent) {

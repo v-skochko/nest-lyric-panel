@@ -25,16 +25,27 @@ class FakeStore:
 
 
 class FakeStates:
-    """A dictionary of states for code that only needs ``get``."""
+    """A dictionary of states for code that only needs ``get``.
+
+    Like Home Assistant, ``last_changed`` moves only when the state itself
+    changes; every ``set`` happens one second after the previous one.
+    """
 
     def __init__(self) -> None:
         self.values: dict[str, Any] = {}
+        self.seconds = 0
 
     def get(self, entity_id: str | None) -> Any:
         return self.values.get(entity_id)
 
     def set(self, entity_id: str, state: str, **attributes: Any) -> None:
-        self.values[entity_id] = SimpleNamespace(state=state, attributes=attributes)
+        self.seconds += 1
+        previous = self.values.get(entity_id)
+        if previous is not None and previous.state == state:
+            changed = previous.last_changed
+        else:
+            changed = datetime.datetime.fromtimestamp(self.seconds, datetime.UTC)
+        self.values[entity_id] = SimpleNamespace(state=state, attributes=attributes, last_changed=changed)
 
 
 def player_attributes(

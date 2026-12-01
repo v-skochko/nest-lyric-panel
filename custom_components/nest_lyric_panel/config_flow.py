@@ -71,13 +71,9 @@ class CastZoneFlow(config_entries.ConfigSubentryFlow):
         errors = {}
         if user_input is not None:
             user_input = dict(user_input)
-            slots = [user_input.pop("additional_player_1", None), user_input.pop("additional_player_2", None)]
-            # Preserve the two positions independently when one is left empty.
-            user_input["additional_player_slots"] = slots
-            user_input["additional_players"] = [player for player in slots if player]
-            if user_input["display"] in [user_input["primary_player"], *user_input["additional_players"]]:
+            if user_input["display"] in (user_input["primary_player"], user_input.get("cast_player")):
                 errors["display"] = "source_is_display"
-            elif len(set([user_input["primary_player"], *user_input["additional_players"]])) != 1 + len(user_input["additional_players"]):
+            elif user_input["primary_player"] == user_input.get("cast_player"):
                 errors["base"] = "duplicate_player"
             elif any(other.data.get("display") == user_input["display"] for other in zones(self._get_entry())):
                 errors["display"] = "display_in_use"
@@ -122,8 +118,7 @@ def _zone_schema(dashboards):
     return vol.Schema({
         vol.Required("name"): str,
         vol.Required("primary_player"): selector.EntitySelector(selector.EntitySelectorConfig(domain="media_player")),
-        vol.Optional("additional_player_1"): selector.EntitySelector(selector.EntitySelectorConfig(domain="media_player")),
-        vol.Optional("additional_player_2"): selector.EntitySelector(selector.EntitySelectorConfig(domain="media_player")),
+        vol.Optional("cast_player"): selector.EntitySelector(selector.EntitySelectorConfig(domain="media_player", integration="cast")),
         vol.Required("display"): selector.EntitySelector(selector.EntitySelectorConfig(domain="media_player", integration="cast")),
         vol.Required("dashboard_path"): selector.SelectSelector(selector.SelectSelectorConfig(options=dashboards, mode="dropdown")),
     })

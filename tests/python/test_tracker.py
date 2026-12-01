@@ -59,7 +59,7 @@ async def test_a_new_screen_gets_lyrics_first_and_then_the_whole_state(hass, hub
     assert state["version"] and abs(state["now"] - dt_util.utcnow().timestamp()) < 2
     assert state["track"] == {"key": "first band|blue lake", "title": "Blue Lake", "artist": "First Band", "album": "Album", "artwork": state["track"]["artwork"]}
     assert state["track"]["artwork"]["state"] == "ready" and state["track"]["artwork"]["url"].startswith("/api/nest_lyric_panel/artwork/")
-    assert state["session"]["source"] == state["session"]["control"] == PLAYER
+    assert state["session"]["player"] == PLAYER
     assert (state["session"]["position"], state["session"]["duration"], state["session"]["volume_level"]) == (3, 200, 0.24)
     assert state["settings"] == {"sync_offset": None, "translation": True}
 

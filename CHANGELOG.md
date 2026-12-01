@@ -1,6 +1,18 @@
 # Changelog
 
-## 0.15.1
+## 0.16.0
+
+### What changed
+
+- **A zone has two players instead of four.** *Player: main* is the speaker's player, for example its Music Assistant player. *Player: Cast* is the optional Cast entity of the same speaker, for YouTube Music and other Cast apps. The additional players and the YouTube control player are gone.
+- **The session no longer jumps between players.** It is chosen from the two players' states alone: a playing one wins over a paused one, and between two in the same state the Cast entity wins, because it reports the exact position. Titles play no part, so the brief disagreements between players at a track change no longer move the session, and the lyrics no longer step back by the delay of a slower player.
+- **A paused Cast session stays on screen** with its track and position, even after the other player has gone idle.
+- **Every command goes to the player the session follows**, volume included.
+- The state message carries `session.player` instead of `source`, `control`, `volume` and `control_state`.
+
+### Upgrading
+
+Choose *Player: Cast* on each zone's device page if the speaker plays Cast apps. Existing zones keep their main player; the old player settings are ignored.
 
 ### Removed
 

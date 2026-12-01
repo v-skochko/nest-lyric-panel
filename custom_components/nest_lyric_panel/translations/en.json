@@ -47,7 +47,7 @@
     },
     "select": {
       "primary_player": {
-        "name": "Player 1: primary"
+        "name": "Player: main"
       },
       "display": {
         "name": "Display"
@@ -58,11 +58,8 @@
       "view_path": {
         "name": "Panel: view"
       },
-      "additional_player": {
-        "name": "Player {order}: additional"
-      },
-      "control_player": {
-        "name": "Player: YouTube control"
+      "cast_player": {
+        "name": "Player: Cast"
       }
     },
     "sensor": {
@@ -143,19 +140,17 @@
           "title": "Cast zone",
           "data": {
             "name": "Name",
-            "primary_player": "Primary player",
+            "primary_player": "Player",
+            "cast_player": "Cast player",
             "display": "Cast display",
-            "dashboard_path": "Dashboard path",
-            "additional_player_1": "Additional player 1",
-            "additional_player_2": "Additional player 2"
+            "dashboard_path": "Dashboard path"
           },
           "data_description": {
             "name": "A name for this Cast zone.",
-            "primary_player": "The main player whose playback starts the panel.",
+            "primary_player": "The speaker's player, for example its Music Assistant player. Its playback starts the panel.",
+            "cast_player": "Optional: the Cast entity of the same speaker. While it plays an app of its own, such as YouTube Music, the panel follows it.",
             "display": "The Cast screen on which the panel appears.",
-            "dashboard_path": "The dashboard containing the view to cast.",
-            "additional_player_1": "Optional second playback source for this zone.",
-            "additional_player_2": "Optional third playback source for this zone."
+            "dashboard_path": "The dashboard containing the view to cast."
           }
         },
         "view": {
@@ -172,7 +167,7 @@
         "source_is_display": "Display and source must be different entities.",
         "display_in_use": "This display is already used by another zone.",
         "invalid_view": "Choose an available view.",
-        "duplicate_player": "Choose different players for each field."
+        "duplicate_player": "The player and the Cast player must be different entities."
       },
       "abort": {
         "no_views": "The dashboard has no available views with paths."

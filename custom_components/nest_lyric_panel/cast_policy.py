@@ -38,10 +38,6 @@ class CastPolicy:
             if was_playing and not self.playing and self.stopped_at is None:
                 self.stopped_at = now
 
-    @property
-    def active_source(self) -> str | None:
-        return max(self.playing, key=self.playing.get) if self.playing else None
-
     def show(self, now: float) -> None:
         """Someone asked for the panel. Without music it stays as long as it does after music stops."""
         self.manual = True
