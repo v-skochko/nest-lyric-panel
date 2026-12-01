@@ -9,8 +9,7 @@
 
 Nest Lyric Panel brings your music to a Nest Hub, TV, or Home Assistant dashboard. See the album cover, follow the lyrics, and control playback — all in one place.
 
-> 📷 **Photo placeholder:** the panel on a Nest Hub.
-> <!-- ![Nest Lyric Panel on a Nest Hub](assets/photo-nest-hub.jpg) -->
+![Nest Lyric Panel on a Nest Hub](assets/photo-nest-hub.jpg)
 
 - 🎵 **Lyrics that follow the music** — synchronized when timed lyrics are available, plain text otherwise.
 - 💿 **Covers as record sleeves** — a stack of the covers played before, a clean sleeve with a record, or the plain picture.
@@ -19,8 +18,7 @@ Nest Lyric Panel brings your music to a Nest Hub, TV, or Home Assistant dashboar
 - 📺 **On a screen by itself** — the panel appears on a Cast display when music starts, or when you press a button.
 - 🌍 **Optional translation** — translate English lyrics using your own translation server.
 
-> 📷 **Photo placeholder:** the panel on a TV.
-> <!-- ![Nest Lyric Panel on a TV](assets/photo-tv.jpg) -->
+![Nest Lyric Panel on a TV](assets/photo-tv.jpg)
 
 ## Before you start
 
@@ -38,8 +36,7 @@ Lyrics come from [LRCLIB](https://lrclib.net/). Translation is off by default.
 
 That is all: the card is registered and kept up to date by the integration.
 
-> 📷 **Photo placeholder:** the card editor with the three cover styles.
-> <!-- ![The card editor](assets/editor-cover-styles.png) -->
+![The three cover styles: Stack, Plain and Clean sleeve](assets/cover-styles.jpg)
 
 In the card editor you can choose the theme (light or black), the layout, the **cover style** (*Stack*, *Plain* or *Clean sleeve*) and whether the **playback buttons** are shown. By default they are hidden on screens with nothing to press with, such as a TV. For a full-screen display, put the card alone on a **panel view**. A second card, **Nest Lyric Panel**, shows the lyrics alone among other cards.
 
