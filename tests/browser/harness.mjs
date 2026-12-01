@@ -19,6 +19,21 @@ const CANDIDATES = [
 
 export const fixture = (name, query = '') => pathToFileURL(join(HERE, name)).href + (query ? `?${query}` : '');
 
+// What a screen has to press with is pinned for every page, never left to the host: headless Chrome on
+// macOS always answers "fine", on a Linux machine with no mouse or touch screen (CI) it answers "none".
+// "touch" is Chrome's own touch emulation (any-pointer: coarse, as on a Nest Hub). "none", as on a TV,
+// has no protocol switch (Emulation.setEmulatedMedia ignores pointer and hover), so the page's
+// matchMedia answers pointer and hover queries itself; CSS media queries still see the host.
+const NO_POINTER = `(() => {
+  const real = window.matchMedia.bind(window);
+  window.matchMedia = (query) => {
+    const asked = /^\\s*\\((?:any-)?(?:pointer|hover)\\s*:\\s*([a-z]+)\\s*\\)\\s*$/.exec(String(query));
+    if (!asked) return real(query);
+    return { matches: asked[1] === 'none', media: String(query), onchange: null, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false };
+  };
+})();`;
+const POINTERS = ['touch', 'none'];
+
 export async function launch() {
   const profile = mkdtempSync(join(tmpdir(), 'nlp-chrome-'));
   let child = null;
@@ -80,9 +95,11 @@ export async function launch() {
 
   /**
    * Open a page. `init` is a script that runs in every new document before the page's own code;
-   * `userAgent` replaces the browser's; `scale` is the pixel ratio of the screen.
+   * `userAgent` replaces the browser's; `scale` is the pixel ratio of the screen; `pointer` is what the
+   * screen has to press with: "touch" (the default) or "none".
    */
-  async function page(url, { width = 1024, height = 600, init = '', userAgent = '', scale = 1 } = {}) {
+  async function page(url, { width = 1024, height = 600, init = '', userAgent = '', scale = 1, pointer = 'touch' } = {}) {
+    if (!POINTERS.includes(pointer)) throw new Error(`pointer must be one of ${POINTERS.join(', ')}: ${pointer}`);
     const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
     const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
     const problems = [];
@@ -111,6 +128,8 @@ export async function launch() {
       listeners.add(onLoad);
     });
     if (userAgent) await call('Emulation.setUserAgentOverride', { userAgent });
+    await call('Emulation.setTouchEmulationEnabled', pointer === 'touch' ? { enabled: true, maxTouchPoints: 5 } : { enabled: false });
+    if (pointer === 'none') await call('Page.addScriptToEvaluateOnNewDocument', { source: NO_POINTER });
     if (init) await call('Page.addScriptToEvaluateOnNewDocument', { source: init });
     await call('Page.navigate', { url });
     await loaded;
