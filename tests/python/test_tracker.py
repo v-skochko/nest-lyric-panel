@@ -66,6 +66,7 @@ async def test_a_new_screen_gets_lyrics_first_and_then_the_whole_state(hass, hub
 
     lyrics = screen.lyrics
     assert (lyrics["key"], lyrics["status"], lyrics["synced"], lyrics["note"]) == ("first band|blue lake", "found", True, None)
+    assert lyrics["duration"] == 200, "plain lyrics turn their pages in the pace of the song"
     assert lyrics["lines"][0] == {"t": 1.0, "x": TEXT[0]}
     assert lyrics["translation"]["state"] in ("pending", "ready")
     translated = {}

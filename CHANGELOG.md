@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.17.2
+
+### What is new
+
+- **The clock and the weather whenever there are no lyrics.** Searching, *Lyrics not found*, a station that does not name its song, an error: the lyrics section shows the clock, the weather and one quiet line saying which. The screen is built once and only its line changes, so a run of songs without lyrics never blinks.
+- **The column card among other cards stays as it was**: the egg with a magnifier or a cross and the status, without the clock and the weather. A station that does not name its song shows the egg sending out waves there.
+- **Plain lyrics stay readable.** The text no longer shrinks until it fits: it gets the largest size that shows it whole, never smaller than a readable one. A text that is still too long is laid out in pages of two columns that turn by themselves in the pace of the song, with dots showing the page. A swipe or a tap on a side turns the page by hand; the song takes over again after half a minute.
+- **The name of a station stands in the middle** of the space between the logo and the buttons.
+
+### Fixed
+
+- A song on a station no longer shows the badge *Sync unavailable: duration unknown*: a stream never has a length.
+- A logo that is opaque but for its corners is shown as wide as the section again, without a frame.
+
 ## 0.17.1
 
 ### What is new

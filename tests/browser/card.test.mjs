@@ -588,7 +588,7 @@ test('a radio station: its logo as the plain picture, its name alone, a clock an
       cover: t.q('.stage').dataset.cover, picture: shown('.art') ? t.q('.art').getAttribute('src') : null, sleeves: shown('.cover'),
       clock: t.q('.clock .hours').textContent + ':' + t.q('.clock .minutes').textContent, kyiv,
       blinking: getComputedStyle(t.q('.clock .colon')).animationName,
-      onAir: t.q('.on-air').textContent, onAirIcon: Boolean(t.q('.on-air svg')),
+      onAir: t.q('.caption').textContent, onAirIcon: Boolean(t.q('.caption svg')),
       weather: t.q('.weather').hidden ? null : [t.q('.wx-now'), t.q('.wx-condition'), t.q('.wx-low'), t.q('.wx-high')].map((node) => node.textContent).join(' | '), weatherIcon: Boolean(t.q('.weather svg.wx-icon')),
       dot: t.q('.wx-bar').style.getPropertyValue('--wx-at'), ground: t.q('.art-box').dataset.ground,
       groundImage: getComputedStyle(t.q('.art-box')).backgroundImage, fit: getComputedStyle(t.q('.art')).objectFit, egg: shown('.station'),
@@ -604,7 +604,7 @@ test('a radio station: its logo as the plain picture, its name alone, a clock an
     t.lyrics('first band|blue lake', [{ x: 'plain one' }], { synced: false });
     t.state({ track: { key: 'first band|blue lake', title: 'Blue Lake', artist: 'First Band', album: '', radio: true, artwork: logo }, session: { position: 0, duration: null } });
     await t.sleep(700);
-    const song = { ...t.seen(), cover: t.q('.stage').dataset.cover, clock: Boolean(t.q('.clock')), progress: getComputedStyle(t.q('.progress')).visibility };
+    const song = { ...t.seen(), cover: t.q('.stage').dataset.cover, clock: !t.q('.ambient').hidden, progress: getComputedStyle(t.q('.progress')).visibility };
     const B = t.track('B', { state: 'ready', url: t.cover('B', '#a42') });
     t.lyrics('b', t.lines(['bravo one']));
     t.state({ track: B, session: { position: 2, state: 'paused' } });
@@ -637,7 +637,7 @@ test('a station without a logo shows the egg with waves; a Cast screen speaks th
     t.state({ track: { key: 'radio|x', title: 'X', artist: '', album: '', radio: true, artwork: { state: 'none', url: null } }, session: { position: 0 } });
     await t.sleep(700);
     const shown = (selector) => getComputedStyle(t.q(selector)).display !== 'none';
-    return { cover: t.q('.stage').dataset.cover, egg: shown('.station'), waves: Boolean(t.q('.station svg .wave')), sleeves: shown('.cover'), onAir: t.q('.on-air').textContent, period: t.q('.clock .period').textContent, hours: t.q('.clock .hours').textContent };
+    return { cover: t.q('.stage').dataset.cover, egg: shown('.station'), waves: Boolean(t.q('.station svg .wave')), sleeves: shown('.cover'), onAir: t.q('.caption').textContent, period: t.q('.clock .period').textContent, hours: t.q('.clock .hours').textContent };
   })()`);
   assert.deepEqual([result.cover, result.egg, result.waves, result.sleeves], ['plain', true, true, false], 'the egg takes the place of the logo, even on a card that draws sleeves');
   assert.equal(result.onAir, 'Пряма трансляція', 'Home Assistant speaks Ukrainian, the Cast user has no profile');
@@ -659,6 +659,136 @@ test('a logo drawn for a dark ground gets a dark ground, and one drawn for a lig
     return grounds;
   })()`);
   assert.deepEqual(result, [['dark', 'rgb(27, 28, 32)', true], ['light', 'rgb(241, 242, 244)', true], ['plain', 'rgb(13, 14, 16)', true]], 'grey keeps the ground of the theme');
+  await done(page);
+});
+
+test('no lyrics, radio or not: the ambient screen with the clock and the weather, built once and never blinking', async () => {
+  const page = await open('lang=uk');
+  const result = await page.evaluate(`(async () => {
+    const weather = { entity: 'weather.home', condition: 'sunny', temperature: 21, unit: '°C', low: 12, high: 24 };
+    t.push({ type: 'lyrics', key: 'a', status: 'not_found' });
+    t.state({ track: t.track('A'), session: { position: 0 }, weather });
+    await t.sleep(700);
+    const clock = t.q('.ambient .clock');
+    const first = { status: t.seen().status, weather: Boolean(t.q('.ambient .wx-now')), eggs: t.all('.lyrics-body svg').filter((svg) => !svg.closest('.wx') && svg.getBoundingClientRect().width > 0).length, sheets: t.seen().sheets };
+    const hidden = [];
+    let watching = true;
+    const watch = () => { if (!watching) return; hidden.push(t.q('.ambient').hidden); requestAnimationFrame(watch); };
+    requestAnimationFrame(watch);
+    t.state({ track: t.track('B'), session: { position: 0 }, weather });
+    await t.sleep(2600);
+    const searching = t.seen().status;
+    t.push({ type: 'lyrics', key: 'b', status: 'not_found' });
+    await t.sleep(400);
+    watching = false;
+    const second = { title: t.seen().title, status: t.seen().status, same: t.q('.ambient .clock') === clock };
+    t.lyrics('c', t.lines(['charlie one']));
+    t.state({ track: t.track('C'), session: { position: 2 }, weather });
+    await t.sleep(1600);
+    return { first, searching, second, blinked: hidden.some(Boolean), lyrics: { line: t.seen().firstLine, ambient: t.q('.ambient').hidden } };
+  })()`);
+  assert.equal(result.first.status, 'Лірику не знайдено');
+  assert.ok(result.first.weather, 'the weather is there for a song as well');
+  assert.deepEqual([result.first.eggs, result.first.sheets], [0, 0], 'no egg on a full screen and no sheet: the ambient screen alone');
+  assert.match(result.searching, /Шукаю лірику/);
+  assert.deepEqual([result.second.title, result.second.status, result.second.same], ['Song B', 'Лірику не знайдено', true], 'the same clock went on through the change');
+  assert.equal(result.blinked, false, 'the ambient screen never disappeared between two tracks without lyrics');
+  assert.deepEqual([result.lyrics.line, result.lyrics.ambient], ['charlie one', true], 'lyrics take its place');
+  await done(page);
+});
+
+test('the column card among other cards shows the egg and the status, without the clock and the weather', async () => {
+  const page = await open('lang=uk&mode=column');
+  const result = await page.evaluate(`(async () => {
+    const weather = { entity: 'weather.home', condition: 'sunny', temperature: 21, unit: '°C', low: 12, high: 24 };
+    t.push({ type: 'lyrics', key: 'a', status: 'not_found' });
+    t.state({ track: t.track('A'), session: { position: 0 }, weather });
+    await t.sleep(700);
+    const shown = (selector) => getComputedStyle(t.q(selector)).display !== 'none';
+    const caption = getComputedStyle(t.q('.caption'));
+    const missing = { layout: t.q('.stage').dataset.layout, status: t.seen().status, clock: shown('.ambient .clock'), weather: shown('.ambient .weather'), egg: shown('.ambient .icon') && t.q('.ambient .icon svg').getBoundingClientRect().width > 0, upper: caption.textTransform, size: parseFloat(caption.fontSize) };
+    t.state({ track: t.track('B'), session: { position: 0 }, weather });
+    await t.sleep(2600);
+    return { missing, searching: { status: t.seen().status, lens: Boolean(t.q('.ambient .icon .lens')) } };
+  })()`);
+  assert.deepEqual([result.missing.layout, result.missing.status, result.missing.clock, result.missing.weather, result.missing.egg, result.missing.upper], ['column', 'Лірику не знайдено', false, false, true, 'none']);
+  assert.ok(result.missing.size >= 16, 'a readable status: ' + result.missing.size);
+  assert.match(result.searching.status, /Шукаю лірику/);
+  assert.ok(result.searching.lens, 'the egg with the magnifier while searching');
+  await done(page);
+});
+
+test('plain lyrics: a readable size, and pages that turn in the pace of the song when the text is long', async () => {
+  const page = await open('lang=uk');
+  const result = await page.evaluate(`(async () => {
+    const long = Array.from({ length: 60 }, (_, index) => ({ x: 'a plain line of the song number ' + (index + 1) }));
+    t.lyrics('a', long, { synced: false, duration: 40 });
+    t.state({ track: t.track('A'), session: { position: 0, duration: null, state: 'playing' } });
+    await t.sleep(900);
+    const sheet = t.q('.sheet');
+    const size = parseFloat(getComputedStyle(t.q('.unsynced .line')).fontSize);
+    const pages = t.all('.pager span').length;
+    const start = { paged: sheet.classList.contains('paged'), size, pages, on: t.all('.pager span').findIndex((dot) => dot.classList.contains('on')), shift: getComputedStyle(t.q('.lines')).getPropertyValue('--page-shift').trim() };
+    const box = sheet.getBoundingClientRect();
+    const swipe = (from, to) => {
+      sheet.dispatchEvent(new PointerEvent('pointerdown', { clientX: from, clientY: box.top + 100, bubbles: true }));
+      sheet.dispatchEvent(new PointerEvent('pointerup', { clientX: to, clientY: box.top + 100, bubbles: true }));
+    };
+    swipe(box.left + 300, box.left + 100);
+    await t.sleep(100);
+    const swiped = t.all('.pager span').findIndex((dot) => dot.classList.contains('on'));
+    const fresh = Array.from({ length: 60 }, (_, index) => ({ x: 'another plain line ' + (index + 1) }));
+    t.lyrics('b', fresh, { synced: false });
+    t.state({ track: t.track('B'), session: { position: 30, duration: 60, state: 'playing' } });
+    await t.sleep(1800);
+    const paced = t.all('.pager span').findIndex((dot) => dot.classList.contains('on'));
+    t.lyrics('c', [{ x: 'only one' }, { x: 'and two' }], { synced: false });
+    t.state({ track: t.track('C'), session: { position: 0, duration: 60 } });
+    await t.sleep(1800);
+    const short = { paged: t.q('.sheet').classList.contains('paged'), size: parseFloat(getComputedStyle(t.q('.unsynced .line')).fontSize), pager: Boolean(t.q('.pager:not([hidden])')) };
+    return { start, swiped, paced, pagesB: t.all('.pager span').length, short };
+  })()`);
+  assert.ok(result.start.paged, 'sixty lines do not fit: pages');
+  assert.ok(result.start.size >= 23, 'never smaller than a readable size: ' + result.start.size);
+  assert.ok(result.start.pages >= 2, 'more than one page: ' + result.start.pages);
+  assert.equal(result.start.on, 0, 'the song has just started: the first page');
+  assert.equal(result.swiped, 1, 'a swipe to the left turns to the next page');
+  assert.ok(result.paced >= 1, 'halfway through the song the pages have moved on: ' + result.paced);
+  assert.equal(result.short.paged, false);
+  assert.equal(result.short.pager, false);
+  assert.ok(result.short.size > result.start.size, 'a short text is larger: ' + result.short.size);
+  await done(page);
+});
+
+test('the name of a station that does not name its song stands in the middle between the cover and the buttons', async () => {
+  const page = await open('lang=uk');
+  const result = await page.evaluate(`(async () => {
+    t.push({ type: 'lyrics', key: 'radio|x', status: 'radio' });
+    t.state({ track: { key: 'radio|x', title: 'Radio ROKS', artist: '', album: '', radio: true, artwork: { state: 'ready', url: t.cover('R', '#246') } }, session: { position: 0 } });
+    await t.sleep(800);
+    const area = t.q('.now-playing').getBoundingClientRect();
+    const text = t.q('.name-box.song .name-text').getBoundingClientRect();
+    return { area: (area.top + area.bottom) / 2, text: (text.top + text.bottom) / 2, size: parseFloat(t.q('.name-box.song .name-text').style.fontSize), performer: getComputedStyle(t.q('.name-box.performer')).display };
+  })()`);
+  assert.ok(Math.abs(result.area - result.text) <= 4, 'centred: ' + result.area + ' / ' + result.text);
+  assert.equal(result.performer, 'none');
+  await done(page);
+});
+
+test('a song on a station: no badge saying that it cannot be synchronised', async () => {
+  const page = await open('lang=uk');
+  const result = await page.evaluate(`(async () => {
+    t.lyrics('band|song', [{ x: 'plain one' }], { synced: false, note: { code: 'duration_unknown' } });
+    t.state({ track: { key: 'band|song', title: 'Song', artist: 'Band', album: 'Funky Radio', radio: true, artwork: { state: 'none', url: null } }, session: { position: 0 } });
+    await t.sleep(800);
+    const radio = t.seen().badge;
+    t.lyrics('a', [{ x: 'plain one' }], { synced: false, note: { code: 'duration_unknown' } });
+    t.state({ track: t.track('A'), session: { position: 0 } });
+    await t.sleep(1800);
+    return { radio, song: t.seen().badge };
+  })()`);
+  assert.equal(result.radio, '');
+  assert.ok(result.song, 'a song that is not on a station still says it');
   await done(page);
 });
 

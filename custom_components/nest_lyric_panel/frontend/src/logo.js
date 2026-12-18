@@ -42,7 +42,8 @@ export function groundOf(pixels) {
     see += alpha;
     light += alpha * ((0.2126 * pixels[index] + 0.7152 * pixels[index + 1] + 0.0722 * pixels[index + 2]) / 255);
   }
-  if (clear / count < 0.08 || !see) return '';
+  // A picture that is mostly opaque (rounded corners, a soft edge) is shown as it is, as wide as it can be.
+  if (clear / count < 0.3 || !see) return '';
   const tone = light / see;
   if (tone > 0.62) return 'dark';
   if (tone < 0.38) return 'light';

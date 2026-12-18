@@ -21,6 +21,8 @@ export const DISPLAY_CSS = `
 .name-box.performer .name-text{color:var(--nlp-muted);font-weight:500}
 .album{flex:none;height:1.3em;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:1.5em;line-height:1.3;color:var(--nlp-muted)}
 .stage.radio .progress{visibility:hidden}
+.stage.on-air .name-box.song{flex-grow:1;align-items:center}
+.stage.on-air .name-box.performer,.stage.on-air .album{display:none}
 .stage[data-cover=plain] .cover,.stage:not([data-cover=plain]) .art{display:none}
 .progress{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:.8em;height:1.8em;padding:0 .8em;font-weight:500;font-variant-numeric:tabular-nums;color:var(--nlp-muted)}
 .progress span{font-size:1.4em}

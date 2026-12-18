@@ -1,9 +1,13 @@
 /**
- * The lyrics area: synchronised lines, plain text, or a status message.
+ * The lyrics area: synchronised lines, plain text, or the ambient screen.
  *
  * It renders what it is given and nothing else. A new track gets a new "sheet"
  * that replaces the old one in place; within a track only the parts that
  * changed are touched, so nothing flickers or jumps.
+ *
+ * Whenever there are no lyrics to show (searching, not found, a station, an error)
+ * the ambient screen stands in: a clock, the weather and one line of status. It is
+ * built once and only its line changes, so a run of tracks without lyrics never blinks.
  */
 import { clockParts } from './i18n.js';
 import { activeIndex } from './timeline.js';
@@ -28,23 +32,36 @@ export const LYRICS_CSS = `
 .lv[data-layout=compact] .synced.reserve .line:not(.empty) .translation,.lv[data-layout=wide] .synced.reserve .line:not(.empty) .translation{height:26px;min-height:0}
 .lv .sheet.unsynced{overflow-y:auto;scrollbar-width:thin}
 .lv .unsynced .lines{position:static;transform:none!important;padding:0 var(--nlp-inset-right) 0 var(--nlp-inset-left);column-count:2;column-gap:20px;text-align:left}
+.lv .sheet.paged{overflow:hidden;touch-action:pan-y}
+.lv .paged .lines{position:absolute;top:var(--page-top,12px);bottom:var(--page-bottom,30px);left:var(--nlp-inset-left);right:var(--nlp-inset-right);padding:0;column-fill:auto;column-gap:var(--page-gap,24px);transform:translateX(var(--page-shift,0px))!important;transition:transform .6s ease}
+.lv .pager{position:absolute;left:0;right:0;bottom:10px;display:flex;justify-content:center;gap:7px;pointer-events:none}
+.lv .pager[hidden]{display:none}
+.lv .pager span{width:7px;height:7px;border-radius:50%;background:var(--nlp-text);opacity:.22;transition:opacity .3s}
+.lv .pager span.on{opacity:.75}
 .lv[data-layout=column] .unsynced .lines{column-count:1;padding-top:6px;padding-bottom:6px}
 .lv .unsynced .line{break-inside:avoid;page-break-inside:avoid;font-size:var(--fit-size,15px);line-height:1.35;font-weight:500;padding:2px 0;opacity:1}
 .lv .unsynced .line.empty{padding:4px 0}
 .lv .unsynced .translation{font-size:calc(var(--fit-size,15px) * .9);margin-top:4px}
-.lv .status{height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:clamp(8px,3vh,22px);text-align:center;color:var(--nlp-secondary);padding:12px;box-sizing:border-box;font:600 clamp(16px,3.2vw,30px)/1.2 system-ui}
-.lv .status svg{width:min(38%,160px);max-height:40%;overflow:visible}
-.lv .status .lens{animation:nlpLens 2.4s ease-in-out infinite}
-@keyframes nlpLens{0%,100%{transform:translateX(-13px)}50%{transform:translateX(13px)}}
-.lv .status.radio{container-type:size;gap:clamp(6px,5cqh,28px)}
+.lv .ambient{position:absolute;top:0;right:0;bottom:0;left:0;container-type:size}
+.lv .ambient[hidden]{display:none}
+.lv .ambient-body{height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:5cqh;padding:12px;box-sizing:border-box;text-align:center}
 .lv .clock{display:flex;align-items:baseline;justify-content:center;color:var(--nlp-text);font:700 min(32cqh,24cqw)/1 system-ui;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
 .lv .clock .colon{padding:0 .04em;animation:nlpColon 1s steps(1,end) infinite}
 .lv .clock .period{font-size:.3em;font-weight:600;margin-left:.25em;color:var(--nlp-secondary)}
 .lv .clock .period:empty{display:none}
 @keyframes nlpColon{50%{opacity:.15}}
-.lv .status .weather{font-size:min(5.4cqh,3.6cqw);font-weight:500}
-.lv .status .weather svg{width:2.9em;max-height:none}
-.lv .on-air{font:600 min(3.6cqh,2.6cqw)/1.2 system-ui;letter-spacing:.18em;text-transform:uppercase;color:var(--nlp-muted);opacity:.75}
+.lv .ambient .weather{font-size:min(5.4cqh,3.6cqw);font-weight:500}
+.lv .caption{min-height:1.2em;font:600 max(11px,min(3.6cqh,2.6cqw))/1.2 system-ui;letter-spacing:.18em;text-transform:uppercase;color:var(--nlp-muted);opacity:.75}
+/* Among other cards of a dashboard: the egg and the status, as before there was a clock. */
+.lv .ambient .icon{display:none}
+.lv[data-layout=column] .ambient .clock,.lv[data-layout=column] .ambient .weather{display:none}
+.lv[data-layout=column] .ambient-body{gap:clamp(8px,3vh,22px)}
+.lv[data-layout=column] .ambient .icon{display:block;width:min(38%,160px);max-height:40%;color:var(--nlp-secondary)}
+.lv[data-layout=column] .ambient .icon:empty{display:none}
+.lv .ambient .icon svg{display:block;width:100%;height:auto;max-height:100%;overflow:visible}
+.lv .ambient .lens{animation:nlpLens 2.4s ease-in-out infinite}
+@keyframes nlpLens{0%,100%{transform:translateX(-13px)}50%{transform:translateX(13px)}}
+.lv[data-layout=column] .caption{font:600 clamp(16px,3.2vw,30px)/1.2 system-ui;letter-spacing:0;text-transform:none;color:var(--nlp-secondary);opacity:1}
 .wave{animation:nlpWave 2.4s ease-in-out infinite}
 .wave.outer{animation-delay:.4s}
 @keyframes nlpWave{0%,100%{opacity:.25}40%{opacity:1}}
@@ -61,7 +78,8 @@ export const LYRICS_CSS = `
 @media(prefers-reduced-motion:reduce){
   .lv .lines{transition:none}
   .lv .dots span{animation:none;opacity:1}
-  .lv .status .lens{animation:none}
+  .lv .paged .lines{transition:none}
+  .lv .ambient .lens{animation:none}
   .wave{animation:none;opacity:.8}
   .lv .clock .colon{animation:none}
 }
@@ -97,6 +115,9 @@ export const RADIO_ICON = () =>
   )}</svg>`;
 
 const MAX_ROW_PX = 500;
+const DEFAULT_SONG_SECONDS = 210;
+const MANUAL_PAGE_MS = 30000;
+const SWIPE_PX = 40;
 const TRANSLATION_PX = 20;
 const MIN_TEXT_PX = 10;
 
@@ -125,11 +146,14 @@ export class LyricsView {
     this.t = t;
     this.now = now || (() => Date.now());
     this.clockOptions = {};
-    this.clockBox = null;
     this.clockTimer = null;
     this.weather = null;
-    this.weatherBox = null;
     this.layout = 'column';
+    this.pages = 1;
+    this.page = 0;
+    this.pace = null;
+    this.manual = null;
+    this.pageTimer = null;
     this.content = null;
     this.signature = '';
     this.sheet = null;
@@ -141,19 +165,30 @@ export class LyricsView {
     root.classList.add('lv');
     root.dataset.layout = this.layout;
     root.append(element('div', 'fade top'), element('div', 'fade bottom'));
+    this.ambient = element('div', 'ambient');
+    this.ambient.hidden = true;
+    this.ambient.innerHTML =
+      '<div class="ambient-body"><div class="icon"></div><div class="clock"><span class="hours"></span><span class="colon">:</span><span class="minutes"></span><span class="period"></span></div>' +
+      '<div class="weather"></div><div class="caption"></div></div>';
+    this.clockBox = this.ambient.querySelector('.clock');
+    this.weatherBox = this.ambient.querySelector('.weather');
+    this.caption = this.ambient.querySelector('.caption');
+    this.icon = this.ambient.querySelector('.icon');
+    this.captionKey = null;
     this.badge = element('div', 'badge');
     this.badge.hidden = true;
-    root.append(this.badge);
+    root.append(this.ambient, this.badge);
+    this._renderWeather();
   }
 
   setTranslator(t) {
     if (t === this.t) return;
     this.t = t;
-    // A status (and the clock of a station) is cheap to build again in the new language.
-    if (this.sheet && !this.box) this._rebuild();
+    this._renderWeather();
+    this._setCaption(this.captionKey, true);
   }
 
-  /** Time zone, 12 or 24 hours and language of the clock a station shows. */
+  /** Time zone, 12 or 24 hours and language of the clock on the ambient screen. */
   setClock(options) {
     const next = { timeZone: options.timeZone || '', hour12: Boolean(options.hour12), language: options.language || 'en' };
     if (JSON.stringify(next) === JSON.stringify(this.clockOptions)) return;
@@ -161,7 +196,7 @@ export class LyricsView {
     this._tickClock();
   }
 
-  /** The weather outside, shown under the clock of a station; null shows none. */
+  /** The weather outside, shown under the clock; null shows none. */
   setWeather(weather) {
     const next = weather || null;
     if (JSON.stringify(next) === JSON.stringify(this.weather)) return;
@@ -170,17 +205,20 @@ export class LyricsView {
   }
 
   _renderWeather() {
-    if (this.weatherBox) renderWeather(this.weatherBox, this.weather, this.t);
+    renderWeather(this.weatherBox, this.weather, this.t);
   }
 
   /** The card left the page: no timers while nobody looks. */
   pause() {
     clearTimeout(this.clockTimer);
     this.clockTimer = null;
+    clearTimeout(this.pageTimer);
+    this.pageTimer = null;
   }
 
   resume() {
     this._tickClock();
+    this._applyPage(false);
   }
 
   setLayout(layout) {
@@ -217,9 +255,11 @@ export class LyricsView {
   }
 
   _rebuild() {
-    this.pause();
-    this.clockBox = null;
-    this.weatherBox = null;
+    clearTimeout(this.pageTimer);
+    this.pageTimer = null;
+    this.pages = 1;
+    this.page = 0;
+    this.manual = null;
     const previous = this.sheet;
     this.sheet = null;
     this.box = null;
@@ -228,10 +268,15 @@ export class LyricsView {
     this.fitWidth = 0;
     if (previous) previous.remove();
     const content = this.content;
-    if (!content || content.status === 'empty') return;
+    const lyrics = Boolean(content && content.status === 'found' && content.lines && content.lines.length);
+    if (!lyrics) {
+      this.root.classList.remove('plain');
+      this._showAmbient(content);
+      return;
+    }
+    this._showAmbient(null);
     const sheet = element('div', 'sheet');
-    if (content.status === 'found' && content.lines && content.lines.length) this._buildLines(sheet, content);
-    else this._buildStatus(sheet, content.status);
+    this._buildLines(sheet, content);
     // Plain text is laid out to fit; the edge shadows are for lines that scroll.
     this.root.classList.toggle('plain', sheet.classList.contains('unsynced'));
     this.root.insertBefore(sheet, this.badge);
@@ -239,35 +284,42 @@ export class LyricsView {
     this.fit();
   }
 
-  _buildStatus(sheet, status) {
-    const block = element('div', 'status');
-    if (status === 'searching' || status === 'not_found') {
-      block.innerHTML = STATUS_ICON(status === 'searching');
-      const label = element('span');
-      label.textContent = this.t(status);
-      if (status === 'searching') {
-        const dots = element('span', 'dots');
-        dots.innerHTML = '<span>.</span><span>.</span><span>.</span>';
-        label.append(dots);
-      }
-      block.append(label);
-    } else if (status === 'radio') {
-      // A station that does not name its songs: a clock fills the space, the weather and a quiet live label below it.
-      block.classList.add('radio');
-      const clock = element('div', 'clock');
-      clock.innerHTML = '<span class="hours"></span><span class="colon">:</span><span class="minutes"></span><span class="period"></span>';
-      const weather = element('div', 'weather');
-      const live = element('div', 'on-air');
-      live.textContent = this.t('on_air');
-      block.append(clock, weather, live);
-      this.clockBox = clock;
-      this.weatherBox = weather;
-      this._renderWeather();
+  /**
+   * The ambient screen for a content without lyrics. Nothing (playback over) hides it; a new track
+   * that has not started its search yet keeps it, without a line, so that it does not blink.
+   */
+  _showAmbient(content) {
+    if (!content) {
+      this.ambient.hidden = true;
+      this._setCaption(null);
       this._tickClock();
-    } else {
-      block.textContent = this.t(status === 'error' ? 'load_failed' : status);
+      return;
     }
-    sheet.append(block);
+    if (content.status === 'empty') {
+      if (!this.ambient.hidden) this._setCaption(null);
+      return;
+    }
+    this.ambient.hidden = false;
+    this._setCaption(content.status);
+    this._tickClock();
+  }
+
+  _setCaption(status, force) {
+    if (status === this.captionKey && !force) return;
+    this.captionKey = status;
+    const caption = this.caption;
+    caption.textContent = '';
+    // Shown only in the column card, where there is no clock.
+    const icons = { searching: () => STATUS_ICON(true), not_found: () => STATUS_ICON(false), radio: RADIO_ICON };
+    this.icon.innerHTML = status && icons[status] ? icons[status]() : '';
+    if (!status) return;
+    const keys = { radio: 'on_air', error: 'load_failed' };
+    caption.textContent = this.t(keys[status] || status);
+    if (status === 'searching') {
+      const dots = element('span', 'dots');
+      dots.innerHTML = '<span>.</span><span>.</span><span>.</span>';
+      caption.append(dots);
+    }
   }
 
   /** Show the current minute and come back exactly when the next one starts. */
@@ -275,7 +327,7 @@ export class LyricsView {
     clearTimeout(this.clockTimer);
     this.clockTimer = null;
     const box = this.clockBox;
-    if (!box) return;
+    if (this.ambient.hidden || this.layout === 'column' || !this.root.isConnected) return;
     const now = this.now();
     const parts = clockParts(new Date(now), this.clockOptions);
     for (const name of ['hours', 'minutes', 'period']) {
@@ -306,6 +358,7 @@ export class LyricsView {
     }
     sheet.append(box);
     this.box = box;
+    if (!content.synced) this._listenForTurns(sheet);
     this._fillTranslations(true);
   }
 
@@ -409,25 +462,141 @@ export class LyricsView {
     }
   }
 
-  /** Plain lyrics on a compact screen: the largest font that shows the whole text. */
+  /**
+   * Plain lyrics: the largest readable font that shows the whole text. When even the smallest
+   * readable size does not fit, the text is laid out in pages of two columns that turn by themselves
+   * in the pace of the song, rather than shrinking until nobody can read it.
+   */
   _fitPlain() {
-    if (this.layout !== 'compact' || !this.sheet || !this.box) return;
     const sheet = this.sheet;
-    if (sheet.clientHeight < 1 || sheet.clientWidth < 1) return;
-    let low = 12;
-    let high = 30;
-    let best = 12;
-    while (low <= high) {
-      const size = (low + high) >> 1;
+    if (!sheet || !this.box || this.layout === 'column') return;
+    sheet.classList.remove('paged');
+    this.box.style.removeProperty('--page-shift');
+    const height = sheet.clientHeight;
+    const width = sheet.clientWidth;
+    if (height < 1 || width < 1) return;
+    const smallest = Math.max(16, Math.min(40, Math.round(height * 0.04)));
+    const largest = Math.max(smallest, Math.min(72, Math.round(height * 0.065)));
+    const fits = (size) => {
       this.box.style.setProperty('--fit-size', `${size}px`);
-      if (sheet.scrollHeight <= sheet.clientHeight + 1 && sheet.scrollWidth <= sheet.clientWidth + 1) {
-        best = size;
-        low = size + 1;
-      } else {
-        high = size - 1;
+      return sheet.scrollHeight <= sheet.clientHeight + 1 && sheet.scrollWidth <= sheet.clientWidth + 1;
+    };
+    if (fits(smallest)) {
+      let low = smallest + 1;
+      let high = largest;
+      let best = smallest;
+      while (low <= high) {
+        const size = (low + high) >> 1;
+        if (fits(size)) {
+          best = size;
+          low = size + 1;
+        } else {
+          high = size - 1;
+        }
       }
+      this.box.style.setProperty('--fit-size', `${best}px`);
+      this._setPages(1);
+      return;
     }
-    this.box.style.setProperty('--fit-size', `${best}px`);
+    this.box.style.setProperty('--fit-size', `${smallest}px`);
+    const gap = Math.round(smallest * 1.2);
+    sheet.classList.add('paged');
+    sheet.style.setProperty('--page-gap', `${gap}px`);
+    sheet.style.setProperty('--page-top', `${Math.round(height * 0.04)}px`);
+    sheet.style.setProperty('--page-bottom', `${Math.max(26, Math.round(height * 0.07))}px`);
+    const stride = this.box.clientWidth + gap;
+    this.stride = stride;
+    this._setPages(Math.max(1, Math.round((this.box.scrollWidth + gap) / stride)));
+  }
+
+  _setPages(count) {
+    this.pages = count;
+    this.page = Math.min(this.page, count - 1);
+    let pager = this.sheet.querySelector('.pager');
+    if (count > 1 && !pager) {
+      pager = this.sheet.appendChild(element('div', 'pager'));
+    }
+    if (pager) {
+      pager.hidden = count < 2;
+      if (pager.children.length !== count) pager.innerHTML = '<span></span>'.repeat(count);
+    }
+    this._applyPage(false);
+  }
+
+  /**
+   * How far the song is, for the pages of plain lyrics.
+   * @param {{elapsed: number, duration: number|null, at: number, playing: boolean}} pace
+   *   elapsed seconds at the moment `at` (performance.now), the length of the song if known
+   */
+  setPace(pace) {
+    this.pace = pace;
+    this._applyPage(true);
+  }
+
+  _pageFor(now) {
+    const pace = this.pace;
+    if (this.manual && now < this.manual.until) return this.manual.page;
+    this.manual = null;
+    if (!pace) return this.page;
+    const duration = pace.duration > 0 ? pace.duration : DEFAULT_SONG_SECONDS;
+    const elapsed = pace.elapsed + (pace.playing ? (now - pace.at) / 1000 : 0);
+    const share = duration / this.pages;
+    // A page turns a little before its first line is sung.
+    return Math.max(0, Math.min(this.pages - 1, Math.floor((elapsed + share * 0.1) / share)));
+  }
+
+  _applyPage(animate) {
+    clearTimeout(this.pageTimer);
+    this.pageTimer = null;
+    if (!this.sheet || !this.box || this.pages < 2) return;
+    const now = performance.now();
+    const page = this._pageFor(now);
+    if (page !== this.page || !animate) {
+      if (!animate) this.box.style.transition = 'none';
+      this.page = page;
+      this.box.style.setProperty('--page-shift', `${-page * this.stride}px`);
+      if (!animate) requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (this.box) this.box.style.transition = '';
+      }));
+    }
+    const pager = this.sheet.querySelector('.pager');
+    if (pager) Array.from(pager.children).forEach((dot, index) => dot.classList.toggle('on', index === page));
+    // Come back when the next page is due, or when a page chosen by hand gives way to the song.
+    const pace = this.pace;
+    let wait = this.manual ? this.manual.until - now : Infinity;
+    if (pace && pace.playing && page < this.pages - 1 && !this.manual) {
+      const duration = pace.duration > 0 ? pace.duration : DEFAULT_SONG_SECONDS;
+      const share = duration / this.pages;
+      const elapsed = pace.elapsed + (now - pace.at) / 1000;
+      wait = Math.min(wait, ((page + 1) * share - share * 0.1 - elapsed) * 1000);
+    }
+    if (Number.isFinite(wait) && this.root.isConnected) this.pageTimer = setTimeout(() => this._applyPage(true), Math.max(50, wait + 20));
+  }
+
+  /** A swipe or a tap on a side turns the page; the song takes over again after a while. */
+  _turnBy(step) {
+    if (this.pages < 2) return;
+    const page = Math.max(0, Math.min(this.pages - 1, this.page + step));
+    this.manual = { page, until: performance.now() + MANUAL_PAGE_MS };
+    this._applyPage(true);
+  }
+
+  _listenForTurns(sheet) {
+    let start = null;
+    sheet.addEventListener('pointerdown', (event) => {
+      start = { x: event.clientX, y: event.clientY };
+    });
+    sheet.addEventListener('pointerup', (event) => {
+      if (!start || !sheet.classList.contains('paged')) return;
+      const dx = event.clientX - start.x;
+      const dy = event.clientY - start.y;
+      start = null;
+      if (Math.abs(dx) >= SWIPE_PX && Math.abs(dx) > Math.abs(dy)) this._turnBy(dx < 0 ? 1 : -1);
+      else if (Math.abs(dx) < 10 && Math.abs(dy) < 10) {
+        const box = sheet.getBoundingClientRect();
+        this._turnBy(event.clientX - box.left > box.width / 2 ? 1 : -1);
+      }
+    });
   }
 
   _measure() {

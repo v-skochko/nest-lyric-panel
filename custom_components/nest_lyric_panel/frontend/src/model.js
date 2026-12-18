@@ -41,6 +41,7 @@ export class PanelModel {
         status: message.status,
         synced: Boolean(message.synced),
         note: message.note || null,
+        duration: Number(message.duration) > 0 ? Number(message.duration) : null,
         lines: Array.isArray(message.lines) ? message.lines : [],
         translation: { state: translation.state || 'off', lines: new Map(translation.lines || []) },
       });

@@ -63,7 +63,8 @@ window.t = {
     const sheets = Array.from(root.querySelectorAll('.sheet'));
     const sheet = sheets[sheets.length - 1] || null;
     const active = sheet ? sheet.querySelector('.line.active .original') : null;
-    const status = sheet ? sheet.querySelector('.status') : null;
+    const ambient = root.querySelector('.ambient:not([hidden])');
+    const status = ambient && ambient.querySelector('.caption').textContent ? ambient.querySelector('.caption') : null;
     const first = sheet ? sheet.querySelector('.line .original') : null;
     const text = (selector) => root.querySelector(selector).textContent;
     return {

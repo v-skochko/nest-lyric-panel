@@ -544,6 +544,8 @@ export class NestLyricDisplay extends HTMLElement {
     // A live stream has no length to show progress for, and a station logo is no record sleeve.
     const radio = Boolean(track && track.radio);
     this._stage.classList.toggle('radio', radio);
+    // A station that does not name its song: its name alone, in the middle of the free space.
+    this._stage.classList.toggle('on-air', radio && !track.artist);
     const cover = radio && this._art ? 'plain' : this._config.cover;
     if (this._stage.dataset.cover !== cover) {
       this._stage.dataset.cover = cover;
@@ -581,7 +583,8 @@ export class NestLyricDisplay extends HTMLElement {
   /** The largest size at which each name fits its part; the performer is never larger than the title. */
   _fitNames() {
     if (!this._stage || this._layout === 'column') return;
-    let limit = Math.round(96 * this._unit);
+    // A station name has the whole space to itself; it would grow into two huge lines without a cap.
+    let limit = Math.round((this._stage.classList.contains('on-air') ? 52 : 96) * this._unit);
     for (const box of this.shadowRoot.querySelectorAll('.name-box')) {
       if (box.clientWidth < 1 || box.clientHeight < 1) continue;
       const label = box.querySelector('.name-text');
@@ -696,7 +699,9 @@ export class NestLyricDisplay extends HTMLElement {
     const problems = [];
     if (this._config.showProblems && content) {
       const lyrics = content.key ? this._model.lyricsFor(content.key) : null;
-      if (lyrics && lyrics.status === 'found' && !lyrics.synced) problems.push(noteText(this._t, lyrics.note));
+      // A song on a station is never synchronised: saying so every time would be noise.
+      const stream = this._model.track && this._model.track.radio && lyrics && lyrics.note && lyrics.note.code === 'duration_unknown';
+      if (lyrics && lyrics.status === 'found' && !lyrics.synced && !stream) problems.push(noteText(this._t, lyrics.note));
       if (lyrics && lyrics.status === 'error') problems.push(this._t('source_unavailable'));
       if (lyrics && lyrics.translation && lyrics.translation.state === 'error') problems.push(this._t('translation_unavailable'));
     }
@@ -743,6 +748,14 @@ export class NestLyricDisplay extends HTMLElement {
     const offset = model.syncOffset(this._config.syncOffset);
     const synced = lyrics && lyrics.status === 'found' && lyrics.synced;
     if (synced) this._view.setPosition(position === null ? null : position + offset);
+    else if (lyrics && lyrics.status === 'found') {
+      // Plain lyrics turn their pages in the pace of the song. A stream reports no length and its
+      // position is the stream's, so there the time since the song appeared has to do.
+      const length = session && session.duration > 0 ? session.duration : null;
+      const elapsed = length && position !== null ? position : (now - this._shownAt) / 1000;
+      const playing = !session || session.state === 'playing' || session.state === 'buffering';
+      this._view.setPace({ elapsed, duration: length || lyrics.duration, at: now, playing });
+    }
     if (!session || session.state !== 'playing' || position === null) return;
     let wait = 1000 - ((position * 1000) % 1000);
     if (synced) {

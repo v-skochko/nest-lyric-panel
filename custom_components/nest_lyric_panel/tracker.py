@@ -464,6 +464,8 @@ class SessionTracker:
         message["synced"] = synced
         message["note"] = note
         message["source"] = result.source
+        # Plain lyrics turn their pages in the pace of the song; a stream does not say how long it is.
+        message["duration"] = self._known_duration() or result.duration
         message["lines"] = [({"t": line["t"], "x": line["x"]} if synced else {"x": line["x"]}) for line in result.lines]
         key = self._translation_key
         if key is not None and self._translatable(result):
