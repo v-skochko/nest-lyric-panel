@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { ServerClock } from '../../custom_components/nest_lyric_panel/frontend/src/clock.js';
-import { noteText, translator } from '../../custom_components/nest_lyric_panel/frontend/src/i18n.js';
+import { clockParts, degrees, noteText, translator, wantsTwelveHours } from '../../custom_components/nest_lyric_panel/frontend/src/i18n.js';
+import { groundOf } from '../../custom_components/nest_lyric_panel/frontend/src/logo.js';
 import { PanelModel } from '../../custom_components/nest_lyric_panel/frontend/src/model.js';
 import { activeIndex, formatTime, positionAt, untilNextLine } from '../../custom_components/nest_lyric_panel/frontend/src/timeline.js';
 import { TrackTransition } from '../../custom_components/nest_lyric_panel/frontend/src/transition.js';
@@ -182,4 +183,33 @@ test('texts: Ukrainian, English fallback and sync notes', () => {
   assert.equal(noteText(translator('en'), { code: 'duration_mismatch', delta: 4 }), 'Unsynced: duration differs by 4.0 s');
   assert.equal(noteText(translator('uk'), { code: 'no_timestamps' }), 'Синхронізація недоступна: немає таймкодів');
   assert.equal(noteText(translator('en'), null), '');
+});
+
+test('the clock of a station: time zone, 12 or 24 hours, never "24:05"', () => {
+  const date = new Date(Date.UTC(2026, 11, 18, 22, 5));
+  assert.deepEqual(clockParts(date, { timeZone: 'Europe/Kyiv', hour12: false, language: 'uk' }), { hours: '00', minutes: '05', period: '' });
+  assert.deepEqual(clockParts(date, { timeZone: 'UTC', hour12: false, language: 'en' }), { hours: '22', minutes: '05', period: '' });
+  const twelve = clockParts(date, { timeZone: 'UTC', hour12: true, language: 'en' });
+  assert.deepEqual([twelve.hours, twelve.minutes, Boolean(twelve.period)], ['10', '05', true]);
+  assert.deepEqual(clockParts(date, { timeZone: 'Nowhere/Unknown', hour12: false }).minutes, '05', 'an unknown zone falls back to the screen clock');
+  assert.equal(wantsTwelveHours('12', 'uk'), true);
+  assert.equal(wantsTwelveHours('24', 'en-US'), false);
+  assert.equal(wantsTwelveHours('language', 'uk'), false);
+  assert.equal(wantsTwelveHours('language', 'en-US'), true);
+});
+
+test('temperatures: rounded, a real minus sign, nothing for no value', () => {
+  assert.deepEqual([degrees(-2.6), degrees(-0.4), degrees(12.5), degrees(null), degrees('x')], ['\u22123°', '0°', '13°', '', '']);
+});
+
+test('a transparent logo: white wants a dark ground, black a light one, an opaque picture none', () => {
+  const pixels = (rgba, share) => {
+    const data = new Uint8ClampedArray(400);
+    for (let index = 0; index < 100; index++) data.set(index < share ? rgba : [0, 0, 0, 0], index * 4);
+    return data;
+  };
+  assert.equal(groundOf(pixels([255, 255, 255, 255], 30)), 'dark');
+  assert.equal(groundOf(pixels([10, 10, 10, 255], 30)), 'light');
+  assert.equal(groundOf(pixels([128, 128, 128, 255], 30)), 'plain');
+  assert.equal(groundOf(pixels([255, 255, 255, 255], 100)), '');
 });

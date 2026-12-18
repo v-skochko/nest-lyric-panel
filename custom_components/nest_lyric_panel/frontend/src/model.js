@@ -13,6 +13,7 @@ export class PanelModel {
     this.track = null;
     this.next = null;
     this.settings = {};
+    this.weather = null;
     /** @type {Map<string, {status: string, synced: boolean, note: object|null, lines: Array, translation: {state: string, lines: Map<number, string>}}>} */
     this.lyrics = new Map();
   }
@@ -30,6 +31,7 @@ export class PanelModel {
       this.track = message.track || null;
       this.next = message.next || null;
       this.settings = message.settings || {};
+      this.weather = message.weather || null;
       this._prune();
       return 'state';
     }

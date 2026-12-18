@@ -5,7 +5,9 @@
  * that replaces the old one in place; within a track only the parts that
  * changed are touched, so nothing flickers or jumps.
  */
+import { clockParts } from './i18n.js';
 import { activeIndex } from './timeline.js';
+import { renderWeather } from './weather-view.js';
 import { balancedRows, rowLimit } from './wrap.js';
 
 export const LYRICS_CSS = `
@@ -34,6 +36,18 @@ export const LYRICS_CSS = `
 .lv .status svg{width:min(38%,160px);max-height:40%;overflow:visible}
 .lv .status .lens{animation:nlpLens 2.4s ease-in-out infinite}
 @keyframes nlpLens{0%,100%{transform:translateX(-13px)}50%{transform:translateX(13px)}}
+.lv .status.radio{container-type:size;gap:clamp(6px,5cqh,28px)}
+.lv .clock{display:flex;align-items:baseline;justify-content:center;color:var(--nlp-text);font:700 min(32cqh,24cqw)/1 system-ui;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.lv .clock .colon{padding:0 .04em;animation:nlpColon 1s steps(1,end) infinite}
+.lv .clock .period{font-size:.3em;font-weight:600;margin-left:.25em;color:var(--nlp-secondary)}
+.lv .clock .period:empty{display:none}
+@keyframes nlpColon{50%{opacity:.15}}
+.lv .status .weather{font-size:min(5.4cqh,3.6cqw);font-weight:500}
+.lv .status .weather svg{width:2.9em;max-height:none}
+.lv .on-air{font:600 min(3.6cqh,2.6cqw)/1.2 system-ui;letter-spacing:.18em;text-transform:uppercase;color:var(--nlp-muted);opacity:.75}
+.wave{animation:nlpWave 2.4s ease-in-out infinite}
+.wave.outer{animation-delay:.4s}
+@keyframes nlpWave{0%,100%{opacity:.25}40%{opacity:1}}
 .lv .dots span{animation:nlpDot 1.2s infinite}
 .lv .dots span:nth-child(2){animation-delay:.2s}
 .lv .dots span:nth-child(3){animation-delay:.4s}
@@ -48,6 +62,8 @@ export const LYRICS_CSS = `
   .lv .lines{transition:none}
   .lv .dots span{animation:none;opacity:1}
   .lv .status .lens{animation:none}
+  .wave{animation:none;opacity:.8}
+  .lv .clock .colon{animation:none}
 }
 `;
 
@@ -70,6 +86,15 @@ const STATUS_ICON = (searching) => {
       `<circle cx="88" cy="92" r="21" fill="var(--nlp-bg)"/><circle cx="88" cy="92" r="16" fill="${ACCENT}"/><path d="M81.5 85.5l13 13M94.5 85.5l-13 13" stroke="var(--nlp-bg)" stroke-width="4.5" stroke-linecap="round"/>`;
   return `<svg viewBox="8 4 106 112" aria-hidden="true">${body}</svg>`;
 };
+
+/** A station without a logo of its own: the egg sends out waves from a mast. */
+export const RADIO_ICON = () =>
+  `<svg viewBox="8 4 106 112" aria-hidden="true">${egg(
+    'translate(60 62) scale(.8) translate(-60 -60)',
+    `<path d="M60 72v24M50 97h20" stroke="currentColor" stroke-width="7" stroke-linecap="round" opacity=".45"/><circle cx="60" cy="64" r="7" fill="${ACCENT}"/>` +
+      `<path class="wave" d="M47 52a18 18 0 0 0 0 24M73 52a18 18 0 0 1 0 24" fill="none" stroke="${ACCENT}" stroke-width="6" stroke-linecap="round"/>` +
+      `<path class="wave outer" d="M37 44a30 30 0 0 0 0 40M83 44a30 30 0 0 1 0 40" fill="none" stroke="${ACCENT}" stroke-width="6" stroke-linecap="round"/>`,
+  )}</svg>`;
 
 const MAX_ROW_PX = 500;
 const TRANSLATION_PX = 20;
@@ -95,9 +120,15 @@ export class LyricsView {
    * @param {HTMLElement} root
    * @param {{t: (key: string, values?: object) => string}} options
    */
-  constructor(root, { t }) {
+  constructor(root, { t, now }) {
     this.root = root;
     this.t = t;
+    this.now = now || (() => Date.now());
+    this.clockOptions = {};
+    this.clockBox = null;
+    this.clockTimer = null;
+    this.weather = null;
+    this.weatherBox = null;
     this.layout = 'column';
     this.content = null;
     this.signature = '';
@@ -116,7 +147,40 @@ export class LyricsView {
   }
 
   setTranslator(t) {
+    if (t === this.t) return;
     this.t = t;
+    // A status (and the clock of a station) is cheap to build again in the new language.
+    if (this.sheet && !this.box) this._rebuild();
+  }
+
+  /** Time zone, 12 or 24 hours and language of the clock a station shows. */
+  setClock(options) {
+    const next = { timeZone: options.timeZone || '', hour12: Boolean(options.hour12), language: options.language || 'en' };
+    if (JSON.stringify(next) === JSON.stringify(this.clockOptions)) return;
+    this.clockOptions = next;
+    this._tickClock();
+  }
+
+  /** The weather outside, shown under the clock of a station; null shows none. */
+  setWeather(weather) {
+    const next = weather || null;
+    if (JSON.stringify(next) === JSON.stringify(this.weather)) return;
+    this.weather = next;
+    this._renderWeather();
+  }
+
+  _renderWeather() {
+    if (this.weatherBox) renderWeather(this.weatherBox, this.weather, this.t);
+  }
+
+  /** The card left the page: no timers while nobody looks. */
+  pause() {
+    clearTimeout(this.clockTimer);
+    this.clockTimer = null;
+  }
+
+  resume() {
+    this._tickClock();
   }
 
   setLayout(layout) {
@@ -153,6 +217,9 @@ export class LyricsView {
   }
 
   _rebuild() {
+    this.pause();
+    this.clockBox = null;
+    this.weatherBox = null;
     const previous = this.sheet;
     this.sheet = null;
     this.box = null;
@@ -184,10 +251,38 @@ export class LyricsView {
         label.append(dots);
       }
       block.append(label);
+    } else if (status === 'radio') {
+      // A station that does not name its songs: a clock fills the space, the weather and a quiet live label below it.
+      block.classList.add('radio');
+      const clock = element('div', 'clock');
+      clock.innerHTML = '<span class="hours"></span><span class="colon">:</span><span class="minutes"></span><span class="period"></span>';
+      const weather = element('div', 'weather');
+      const live = element('div', 'on-air');
+      live.textContent = this.t('on_air');
+      block.append(clock, weather, live);
+      this.clockBox = clock;
+      this.weatherBox = weather;
+      this._renderWeather();
+      this._tickClock();
     } else {
       block.textContent = this.t(status === 'error' ? 'load_failed' : status);
     }
     sheet.append(block);
+  }
+
+  /** Show the current minute and come back exactly when the next one starts. */
+  _tickClock() {
+    clearTimeout(this.clockTimer);
+    this.clockTimer = null;
+    const box = this.clockBox;
+    if (!box) return;
+    const now = this.now();
+    const parts = clockParts(new Date(now), this.clockOptions);
+    for (const name of ['hours', 'minutes', 'period']) {
+      const node = box.querySelector(`.${name}`);
+      if (node.textContent !== parts[name]) node.textContent = parts[name];
+    }
+    this.clockTimer = setTimeout(() => this._tickClock(), 60000 - (now % 60000) + 50);
   }
 
   _fitsRows() {

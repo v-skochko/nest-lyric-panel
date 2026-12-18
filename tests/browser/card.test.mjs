@@ -322,7 +322,7 @@ test('cover styles: plain is the picture as wide as its section, the sleeve show
     t.lyrics('b', t.lines(['bravo one']));
     t.state({ track: B, session: { position: 0 } });
     await t.sleep(800);
-    return { style: t.q('.stage').dataset.cover, top: t.pixel(60, 60), rib: t.pixel(150, 316), record: t.pixel(326, 163), beyond: t.pixel(337, 163), side: Math.round(t.q('.side').getBoundingClientRect().width), image: Boolean(t.q('.art')), blocks: t.blocks() };
+    return { style: t.q('.stage').dataset.cover, top: t.pixel(60, 60), rib: t.pixel(150, 316), record: t.pixel(326, 163), beyond: t.pixel(337, 163), side: Math.round(t.q('.side').getBoundingClientRect().width), image: Boolean(t.q('.art')) && getComputedStyle(t.q('.art')).display !== 'none', blocks: t.blocks() };
   })()`);
   const near = (pixel, colour) => colour.every((value, channel) => Math.abs(pixel[channel] - value) <= 45);
   assert.deepEqual([drawn.style, drawn.image], ['sleeve', false]);
@@ -565,6 +565,113 @@ test('status texts, problems badge and the stopped state', async () => {
   assert.deepEqual([result.stopped.title, result.stopped.art, result.stopped.sheets], ['', null, 0], 'nothing is left on screen when playback ends');
   assert.equal(result.times, '', 'the bar stays, without times');
   assert.ok(result.disabled);
+  await done(page);
+});
+
+test('a radio station: its logo as the plain picture, its name alone, a clock and a live sign', async () => {
+  const page = await open('lang=uk');
+  const result = await page.evaluate(`(async () => {
+    const A = t.track('A', { state: 'ready', url: t.cover('A', '#246') });
+    t.lyrics('a', t.lines(['alpha one']));
+    t.state({ track: A, session: { position: 2, state: 'paused' } });
+    await t.sleep(700);
+    const logo = { state: 'ready', url: t.cover('ROKS', '#c22') };
+    const station = { key: 'radio|radio roks', title: 'Radio ROKS', artist: '', album: '', radio: true, artwork: logo };
+    const weather = { entity: 'weather.home', condition: 'cloudy', temperature: -2.6, unit: '°C', low: -6, high: -1 };
+    t.push({ type: 'lyrics', key: station.key, status: 'radio' });
+    t.state({ track: station, session: { position: 0, duration: null }, weather });
+    await t.sleep(700);
+    const shown = (selector) => getComputedStyle(t.q(selector)).display !== 'none';
+    const kyiv = new Intl.DateTimeFormat('uk', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Europe/Kyiv' }).format(new Date());
+    const live = {
+      ...t.seen(),
+      cover: t.q('.stage').dataset.cover, picture: shown('.art') ? t.q('.art').getAttribute('src') : null, sleeves: shown('.cover'),
+      clock: t.q('.clock .hours').textContent + ':' + t.q('.clock .minutes').textContent, kyiv,
+      blinking: getComputedStyle(t.q('.clock .colon')).animationName,
+      onAir: t.q('.on-air').textContent, onAirIcon: Boolean(t.q('.on-air svg')),
+      weather: t.q('.weather').hidden ? null : [t.q('.wx-now'), t.q('.wx-condition'), t.q('.wx-low'), t.q('.wx-high')].map((node) => node.textContent).join(' | '), weatherIcon: Boolean(t.q('.weather svg.wx-icon')),
+      dot: t.q('.wx-bar').style.getPropertyValue('--wx-at'), ground: t.q('.art-box').dataset.ground,
+      groundImage: getComputedStyle(t.q('.art-box')).backgroundImage, fit: getComputedStyle(t.q('.art')).objectFit, egg: shown('.station'),
+      progress: getComputedStyle(t.q('.progress')).visibility, logo: logo.url,
+    };
+    t.state({ track: station, session: { position: 0, duration: null }, weather: null });
+    await t.sleep(100);
+    const noWeather = t.q('.weather').hidden;
+    t.card.hass = { ...t.card.hass, config: { time_zone: 'America/New_York' }, locale: { language: 'uk', time_format: '12' } };
+    await t.sleep(100);
+    const york = new Intl.DateTimeFormat('en', { hour: 'numeric', minute: '2-digit', hourCycle: 'h12', timeZone: 'America/New_York' }).formatToParts(new Date());
+    const twelve = { clock: t.q('.clock .hours').textContent + ':' + t.q('.clock .minutes').textContent, expected: york.find((p) => p.type === 'hour').value + ':' + york.find((p) => p.type === 'minute').value, period: t.q('.clock .period').textContent };
+    t.lyrics('first band|blue lake', [{ x: 'plain one' }], { synced: false });
+    t.state({ track: { key: 'first band|blue lake', title: 'Blue Lake', artist: 'First Band', album: '', radio: true, artwork: logo }, session: { position: 0, duration: null } });
+    await t.sleep(700);
+    const song = { ...t.seen(), cover: t.q('.stage').dataset.cover, clock: Boolean(t.q('.clock')), progress: getComputedStyle(t.q('.progress')).visibility };
+    const B = t.track('B', { state: 'ready', url: t.cover('B', '#a42') });
+    t.lyrics('b', t.lines(['bravo one']));
+    t.state({ track: B, session: { position: 2, state: 'paused' } });
+    await t.sleep(700);
+    return { live, noWeather, twelve, song, back: { ...t.seen(), cover: t.q('.stage').dataset.cover, sleeves: shown('.cover'), picture: shown('.art'), progress: getComputedStyle(t.q('.progress')).visibility }, a: A.artwork.url };
+  })()`);
+  assert.deepEqual([result.live.title, result.live.artist, result.live.art], ['Radio ROKS', '', result.live.logo], 'the name alone, nothing under it');
+  assert.deepEqual([result.live.cover, result.live.picture, result.live.sleeves], ['plain', result.live.logo, false], 'a logo is the plain picture even on a card that draws sleeves');
+  assert.equal(result.live.clock, result.live.kyiv, 'the clock shows the time of Home Assistant');
+  assert.equal(result.live.blinking, 'nlpColon', 'the colon blinks');
+  assert.deepEqual([result.live.onAir, result.live.onAirIcon], ['Пряма трансляція', false], 'the live label is quiet text alone');
+  assert.deepEqual([result.live.weather, result.live.weatherIcon], ['\u22123° | Хмарно | мін \u22126° | \u22121° макс', true], 'the weather now, with the low and the high of today named as such');
+  assert.equal(result.live.dot, '68.0%', 'the dot stands where the temperature now is between the low and the high');
+  assert.ok(result.noWeather, 'no weather: no row');
+  assert.deepEqual([result.live.groundImage, result.live.fit, result.live.egg, result.live.ground], ['none', 'contain', false, ''], 'a logo lies whole on a plain ground, with no record drawn under it');
+  assert.equal(result.live.progress, 'hidden', 'a live stream has no progress');
+  assert.equal(result.twelve.clock, result.twelve.expected, 'another time zone and a 12-hour profile');
+  assert.ok(result.twelve.period, 'a 12-hour clock says AM or PM');
+  assert.deepEqual([result.song.title, result.song.artist, result.song.firstLine, result.song.clock, result.song.cover, result.song.progress], ['Blue Lake', 'First Band', 'plain one', false, 'plain', 'hidden'], 'a station that names its song shows the song and its lyrics');
+  assert.deepEqual([result.back.cover, result.back.sleeves, result.back.picture, result.back.progress], ['stack', true, false, 'visible'], 'music brings the sleeves and the bar back');
+  assert.deepEqual(result.back.stack, [result.a, null, null], 'the station logo never went under the stack');
+  await done(page);
+});
+
+test('a station without a logo shows the egg with waves; a Cast screen speaks the language of Home Assistant', async () => {
+  const cast = 'Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36 CrKey/1.56.500000';
+  const page = await open('', undefined, { userAgent: cast });
+  const result = await page.evaluate(`(async () => {
+    t.push({ type: 'lyrics', key: 'radio|x', status: 'radio' });
+    t.state({ track: { key: 'radio|x', title: 'X', artist: '', album: '', radio: true, artwork: { state: 'none', url: null } }, session: { position: 0 } });
+    await t.sleep(700);
+    const shown = (selector) => getComputedStyle(t.q(selector)).display !== 'none';
+    return { cover: t.q('.stage').dataset.cover, egg: shown('.station'), waves: Boolean(t.q('.station svg .wave')), sleeves: shown('.cover'), onAir: t.q('.on-air').textContent, period: t.q('.clock .period').textContent, hours: t.q('.clock .hours').textContent };
+  })()`);
+  assert.deepEqual([result.cover, result.egg, result.waves, result.sleeves], ['plain', true, true, false], 'the egg takes the place of the logo, even on a card that draws sleeves');
+  assert.equal(result.onAir, 'Пряма трансляція', 'Home Assistant speaks Ukrainian, the Cast user has no profile');
+  assert.deepEqual([result.period, result.hours.length], ['', 2], 'and Ukraine counts 24 hours');
+  await page.close();
+});
+
+test('a logo drawn for a dark ground gets a dark ground, and one drawn for a light ground a light one', async () => {
+  const page = await open('');
+  const result = await page.evaluate(`(async () => {
+    const logo = (colour) => 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100"><text x="100" y="70" font-size="60" font-family="Arial" font-weight="700" text-anchor="middle" fill="' + colour + '">ROKS</text></svg>');
+    const grounds = [];
+    for (const [name, colour] of [['white', '#fff'], ['black', '#111'], ['grey', '#888']]) {
+      t.push({ type: 'lyrics', key: 'radio|' + name, status: 'radio' });
+      t.state({ track: { key: 'radio|' + name, title: name, artist: '', album: '', radio: true, artwork: { state: 'ready', url: logo(colour) } }, session: { position: 0 } });
+      await t.sleep(700);
+      grounds.push([t.q('.art-box').dataset.ground, getComputedStyle(t.q('.art-box')).backgroundColor, getComputedStyle(t.q('.art')).paddingTop !== '0px']);
+    }
+    return grounds;
+  })()`);
+  assert.deepEqual(result, [['dark', 'rgb(27, 28, 32)', true], ['light', 'rgb(241, 242, 244)', true], ['plain', 'rgb(13, 14, 16)', true]], 'grey keeps the ground of the theme');
+  await done(page);
+});
+
+test('with reduced motion the clock of a station does not blink', async () => {
+  const page = await open('lang=uk');
+  await page.emulateReducedMotion(true);
+  const result = await page.evaluate(`(async () => {
+    t.push({ type: 'lyrics', key: 'radio|x', status: 'radio' });
+    t.state({ track: { key: 'radio|x', title: 'X', artist: '', album: '', radio: true, artwork: { state: 'none', url: null } }, session: { position: 0 } });
+    await t.sleep(700);
+    return getComputedStyle(t.q('.clock .colon')).animationName;
+  })()`);
+  assert.equal(result, 'none');
   await done(page);
 });
 

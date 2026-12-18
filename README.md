@@ -15,6 +15,7 @@ Nest Lyric Panel brings your music to a Nest Hub, TV, or Home Assistant dashboar
 - 💿 **Covers as record sleeves** — a stack of the covers played before, a clean sleeve with a record, or the plain picture.
 - 🎛️ **Playback controls** — previous, play/pause, next and volume for the player that is actually heard.
 - ⏭️ **Ready before the next track** — with a queue (Music Assistant), lyrics, translation and cover are prepared in advance.
+- 📻 **Radio too** — a station shows its logo and name, and a clock with the weather outside; when it names the song, the song and its lyrics are shown.
 - 📺 **On a screen by itself** — the panel appears on a Cast display when music starts, or when you press a button.
 - 🌍 **Optional translation** — translate English lyrics using your own translation server.
 
@@ -80,7 +81,9 @@ The repository includes an example English-to-Ukrainian [local translator](trans
 
 ## 💡 Troubleshooting
 
-- **No lyrics?** Check that the player reports the right artist and title. LRCLIB may not have the song.
+- **No lyrics?** Check that the player reports the right artist and title. LRCLIB may not have the song. A radio station that does not name its songs shows a clock and the weather instead.
+- **No weather under the clock?** It needs a weather entity in Home Assistant. Choose one, or none, with the Nest Lyric Panel setting *Weather under the clock of a station*.
+- **The display still sounds when the panel starts?** Check the zone's switch **Startup: mute the display while starting**. The display is muted before the panel is sent and unmuted a moment after it has loaded.
 - **Lyrics do not follow the song?** That needs timed lyrics and a player that reports duration and position. The synchronization offset is in the integration settings.
 - **The card is missing?** Reload the browser. Under **Settings → Dashboards → Resources** there should be one entry starting with `/nest_lyric_panel/nest-lyric-display.js`.
 - **The panel does not appear by itself?** Check the zone's switch **Show on the display automatically** and the reason shown by its **Cast status** sensor. The display also needs an HTTPS address of Home Assistant it can reach.

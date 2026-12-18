@@ -28,6 +28,8 @@ DURATION_WAIT_SECONDS = 1.0
 # Timed lyrics wait this long for the track's duration before they are shown without sync.
 SYNC_WAIT_SECONDS = 3.0
 ARTWORK_WAIT_SECONDS = 3.0
+# A title without a performer or a length is taken for a radio station once it stays this long.
+STATION_SETTLE_SECONDS = 3.0
 NEXT_TRACK_REFRESH_SECONDS = 30.0
 
 # Screen watchdog

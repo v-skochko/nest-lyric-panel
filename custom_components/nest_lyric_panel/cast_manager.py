@@ -25,7 +25,16 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 APP_ID = "A078F6B0"
 # How long a display gets to report the view after Cast accepted the request.
-CONFIRM_SECONDS = 3.0
+# A Nest Hub that was off takes about four seconds; the wait ends as soon as it reports.
+CONFIRM_SECONDS = 10.0
+# A display that is off does not report its mute state. It is muted without
+# confirmation, and gets this long to apply it before the view is sent.
+MUTE_SETTLE_SECONDS = 1.0
+# The display plays its start sound while the panel loads, after it already
+# reports the view. The mute stays this long after the panel is confirmed.
+UNMUTE_DELAY_SECONDS = 2.0
+# How long a display gets to report each change of its mute state.
+MUTE_CONFIRM_SECONDS = 3.0
 # How long a display gets to close the panel before it is started again.
 RELAUNCH_SECONDS = 5.0
 
@@ -248,15 +257,16 @@ class CastZone:
                 if was_muted is None and state.state != "off":
                     self.status, self.reason = "error", "mute_unconfirmed"
                     return
-                if was_muted is False:
+                if was_muted is None:
+                    # Off: the usual state before the panel is shown. Cast accepts the
+                    # mute without an app running, but the state cannot confirm it.
                     muted_by_us = True
-                    await self.hass.services.async_call("media_player", "volume_mute", {"entity_id": self.display, "is_volume_muted": True}, blocking=True)
-                    for _ in range(30):
-                        current = self.hass.states.get(self.display)
-                        if current and current.attributes.get("is_volume_muted") is True:
-                            break
-                        await asyncio.sleep(0.1)
-                    else:
+                    await self._set_mute(True)
+                    await asyncio.sleep(MUTE_SETTLE_SECONDS)
+                elif was_muted is False:
+                    muted_by_us = True
+                    await self._set_mute(True)
+                    if not await self._mute_reported(True):
                         self.status, self.reason = "error", "mute_unconfirmed"
                         return
             if not self.config.get("enabled", True) or not self.policy.wants(time.monotonic(), self.auto):
@@ -273,12 +283,13 @@ class CastZone:
                 {"entity_id": self.display, "dashboard_path": self.config["dashboard_path"], "view_path": self.config["view_path"]},
                 blocking=True,
             )
-            await asyncio.sleep(CONFIRM_SECONDS)
-            if self.owned(self.hass.states.get(self.display)):
+            if await self._panel_reported():
                 self.status = "showing"
                 self.reason = "panel_showing"
                 self.showing_since = time.monotonic()
                 self.cast_failures = 0
+                if muted_by_us:
+                    await asyncio.sleep(UNMUTE_DELAY_SECONDS)
             else:
                 self.status, self.reason = "error", "cast_not_confirmed"
         except Exception:  # noqa: BLE001
@@ -291,9 +302,47 @@ class CastZone:
             else:
                 _LOGGER.debug("Cast failed again for zone %s (%d in a row)", self.config["name"], self.cast_failures)
         finally:
+            if muted_by_us:
+                await self._restore_sound()
+
+    async def _set_mute(self, muted: bool) -> None:
+        await self.hass.services.async_call("media_player", "volume_mute", {"entity_id": self.display, "is_volume_muted": muted}, blocking=True)
+
+    async def _mute_reported(self, muted: bool) -> bool:
+        """Wait until the display reports the mute state; False if it never does."""
+        for _ in range(int(MUTE_CONFIRM_SECONDS / 0.1)):
             current = self.hass.states.get(self.display)
-            if muted_by_us and current and current.attributes.get("is_volume_muted") is True:
-                try:
-                    await self.hass.services.async_call("media_player", "volume_mute", {"entity_id": self.display, "is_volume_muted": False}, blocking=True)
-                except Exception:  # noqa: BLE001
-                    _LOGGER.exception("Could not restore display mute state")
+            if current and current.attributes.get("is_volume_muted") is muted:
+                return True
+            await asyncio.sleep(0.1)
+        return False
+
+    async def _panel_reported(self) -> bool:
+        """Wait until the display reports the panel; False if it does not in time."""
+        for _ in range(max(1, int(CONFIRM_SECONDS / 0.1))):
+            if self.owned(self.hass.states.get(self.display)):
+                return True
+            await asyncio.sleep(0.1)
+        return self.owned(self.hass.states.get(self.display))
+
+    async def _restore_sound(self) -> None:
+        """Unmute what was muted for the cast, and make sure the display took it.
+
+        A display that turned off again reports nothing; it gets the unmute once
+        and is trusted with it.
+        """
+        for _ in range(2):
+            current = self.hass.states.get(self.display)
+            if current is not None and current.attributes.get("is_volume_muted") is False:
+                return
+            try:
+                await self._set_mute(False)
+            except Exception:  # noqa: BLE001
+                _LOGGER.exception("Could not restore the sound of %s", self.display)
+                return
+            current = self.hass.states.get(self.display)
+            if current is None or current.attributes.get("is_volume_muted") is None:
+                return
+            if await self._mute_reported(False):
+                return
+        _LOGGER.warning("%s still reports muted after the panel was shown", self.display)

@@ -7,7 +7,8 @@ import '../../custom_components/nest_lyric_panel/frontend/nest-lyric-display.js'
 import { VERSION } from '../../custom_components/nest_lyric_panel/frontend/src/version.js';
 import { cover, createHass, stateMessage } from './fake-hass.js';
 
-// ?theme=dark|light &mode=auto|compact|wide|column &scene=synced|plain|searching|notfound|untranslated &at=seconds
+// ?theme=dark|light &mode=auto|compact|wide|column &scene=synced|plain|searching|notfound|untranslated|radio &at=seconds
+// radio only: &logo=none (a station without a logo) | white (a white logo on a transparent picture) &weather=none
 const query = new URLSearchParams(location.search);
 const theme = query.get('theme') || 'dark';
 const scene = query.get('scene') || 'synced';
@@ -39,10 +40,14 @@ if (query.get('width')) {
 document.body.append(card);
 window.demo = { card, connection };
 
-const track = { key: 'demo artist|demo track', title: 'Demo Track', artist: 'Demo Artist', album: 'Demo Album', artwork: { state: 'ready', url: cover('D', '#3b5b6d') } };
+const whiteLogo = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 110"><text x="100" y="48" font-size="40" font-family="Arial Black,Arial" font-weight="900" text-anchor="middle" fill="#fff">DEMO</text><text x="100" y="96" font-size="48" font-family="Arial Black,Arial" font-weight="900" text-anchor="middle" fill="#fff">RADIO</text></svg>');
+const track = scene === 'radio'
+  ? { key: 'radio|demo radio', title: 'Demo Radio', artist: '', album: '', radio: true, artwork: query.get('logo') === 'none' ? { state: 'none', url: null } : { state: 'ready', url: query.get('logo') === 'white' ? whiteLogo : cover('R', '#8a2f2f') } }
+  : { key: 'demo artist|demo track', title: 'Demo Track', artist: 'Demo Artist', album: 'Demo Album', artwork: { state: 'ready', url: cover('D', '#3b5b6d') } };
 const translated = scene !== 'untranslated';
 const lyrics = { type: 'lyrics', key: track.key };
 if (scene === 'searching') Object.assign(lyrics, { status: 'searching' });
+else if (scene === 'radio') Object.assign(lyrics, { status: 'radio' });
 else if (scene === 'notfound') Object.assign(lyrics, { status: 'not_found' });
 else if (scene === 'plain') {
   Object.assign(lyrics, {
@@ -62,8 +67,9 @@ queueMicrotask(() => {
   connection.push(lyrics);
   connection.push(stateMessage(VERSION, {
     track,
-    session: { position: at, position_at: Date.now() / 1000, state: query.get('paused') ? 'paused' : 'playing', duration: 246 },
+    session: { position: at, position_at: Date.now() / 1000, state: query.get('paused') ? 'paused' : 'playing', duration: scene === 'radio' ? null : 246 },
     settings: { sync_offset: 0, translation: translated },
+    weather: query.get('weather') === 'none' ? null : { entity: 'weather.home', condition: 'partlycloudy', temperature: -2.6, unit: '°C', low: -6, high: -1 },
   }));
 });
 </script>

@@ -60,6 +60,13 @@
       },
       "cast_player": {
         "name": "Плеєр: Cast"
+      },
+      "weather_entity": {
+        "name": "Погода під годинником радіо",
+        "state": {
+          "auto": "Автоматично",
+          "none": "Немає"
+        }
       }
     },
     "sensor": {

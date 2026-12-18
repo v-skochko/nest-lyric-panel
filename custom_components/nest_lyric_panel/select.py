@@ -7,6 +7,8 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers import entity_registry as er
 from .const import DOMAIN
+from .entity import SettingsEntity
+from .weather import AUTO, NONE as NO_WEATHER, SETTING as WEATHER_SETTING
 from .zones import zones, update_zone
 
 NONE = '—'
@@ -30,6 +32,7 @@ async def load_views(hass):
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
+    async_add_entities([WeatherSelect(entry)])
     views = await load_views(hass)
     for sub in zones(entry):
         keys = ['primary_player', 'cast_player', 'display', 'dashboard_path', 'view_path']
@@ -108,3 +111,36 @@ class ZoneSelect(SelectEntity):
         if any(other.subentry_id != self.sub.subentry_id and other.data.get('display') == data['display'] for other in zones(self.entry)):
             raise HomeAssistantError('Display already belongs to another zone')
         update_zone(self.hass, self.entry, self.sub.subentry_id, data)
+
+
+class WeatherSelect(SettingsEntity, SelectEntity):
+    """The weather shown under the clock of a station: automatic, none, or one weather entity."""
+
+    _attr_icon = 'mdi:weather-partly-cloudy'
+
+    def __init__(self, entry):
+        super().__init__(entry, WEATHER_SETTING, 'Weather')
+
+    async def async_added_to_hass(self):
+        await super().async_added_to_hass()
+        self.async_on_remove(self.hass.bus.async_listen(EVENT_STATE_CHANGED, self._weather_changed))
+
+    @callback
+    def _weather_changed(self, event):
+        if event.data.get('entity_id', '').startswith('weather.') and (event.data.get('old_state') is None or event.data.get('new_state') is None):
+            self.async_write_ha_state()
+
+    @property
+    def options(self):
+        entities = {state.entity_id for state in self.hass.states.async_all('weather')}
+        current = self.current_option
+        if current not in (AUTO, NO_WEATHER):
+            entities.add(current)
+        return [AUTO, NO_WEATHER, *sorted(entities)]
+
+    @property
+    def current_option(self):
+        return self.hass.data[DOMAIN].settings.get(WEATHER_SETTING) or AUTO
+
+    async def async_select_option(self, option):
+        await self.update_option(option)

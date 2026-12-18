@@ -21,6 +21,7 @@ from .lyrics import LyricsResult, find_lyrics
 from .track import TrackRef
 from .tracker import SessionTracker
 from .translation import TranslationService
+from .weather import WeatherService
 
 if TYPE_CHECKING:
     from .cast_manager import CastZone
@@ -168,6 +169,7 @@ class PanelHub:
             spawn=lambda coroutine: hass.async_create_background_task(coroutine, "nest_lyric_panel translation"),
         )
         self.translation.add_listener(self._translation_progress)
+        self.weather = WeatherService(hass, lambda: self.settings, self._weather_changed)
         self.trackers: dict[str, SessionTracker] = {}
         self.zones: dict[str, CastZone] = {}
         self.clients: dict[str, ScreenClient] = {}
@@ -190,6 +192,7 @@ class PanelHub:
             self.translation.clear()
         await self.store.async_save(self.settings)
         self.hass.bus.async_fire(EVENT_SETTINGS_CHANGED)
+        self.weather.settings_changed()
         for tracker in tuple(self.trackers.values()):
             if invalidate:
                 tracker.settings_changed()
@@ -206,6 +209,7 @@ class PanelHub:
         zone.target = entity_id
         tracker = SessionTracker(self, entity_id, zone)
         self.trackers[entity_id] = tracker
+        self.weather.start()
         tracker.start()
         # Screens that were watching this zone before it was reloaded carry on.
         for token, send in tuple(self._subscriptions.get(entity_id, {}).items()):
@@ -231,6 +235,7 @@ class PanelHub:
             return None
         tracker = SessionTracker(self, target)
         self.trackers[target] = tracker
+        self.weather.start()
         tracker.start()
         return tracker
 
@@ -285,6 +290,12 @@ class PanelHub:
         self.zones.clear()
         self._subscriptions.clear()
         self.translation.stop()
+        self.weather.stop()
+
+    @callback
+    def _weather_changed(self) -> None:
+        for tracker in tuple(self.trackers.values()):
+            tracker.weather_changed()
 
     # -- translation -------------------------------------------------------
 

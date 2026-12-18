@@ -60,6 +60,13 @@
       },
       "cast_player": {
         "name": "Player: Cast"
+      },
+      "weather_entity": {
+        "name": "Weather under the clock of a station",
+        "state": {
+          "auto": "Automatic",
+          "none": "None"
+        }
       }
     },
     "sensor": {

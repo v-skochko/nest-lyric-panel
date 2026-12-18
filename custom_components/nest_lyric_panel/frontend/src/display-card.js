@@ -6,11 +6,13 @@
  * the server; the card only adds timing and motion.
  */
 import { CANVAS_UNITS, HISTORY, drawCover, forgetWaiting, loadTextures } from './cover.js';
-import { noteText, translator } from './i18n.js';
-import { LYRICS_CSS, LyricsView } from './lyrics-view.js';
+import { noteText, translator, wantsTwelveHours } from './i18n.js';
+import { logoGround } from './logo.js';
+import { LYRICS_CSS, LyricsView, RADIO_ICON } from './lyrics-view.js';
 import { PanelModel } from './model.js';
 import { SessionClient } from './session-client.js';
 import { DISPLAY_CSS, SKELETON } from './styles.js';
+import { WEATHER_CSS } from './weather-view.js';
 import { formatTime, untilNextLine } from './timeline.js';
 import { TrackTransition } from './transition.js';
 import { VERSION } from './version.js';
@@ -237,12 +239,36 @@ export class NestLyricDisplay extends HTMLElement {
   set hass(hass) {
     this._hass = hass;
     this._client.setConnection(hass ? hass.connection : null);
-    const language = (this._config && this._config.language) || (hass && hass.language) || 'en';
+    const language = (this._config && this._config.language) || this._castSetting(hass, 'language') || (hass && hass.language) || 'en';
     if (language !== this._language) {
       this._language = language;
       this._t = translator(language);
       this._relabel();
     }
+    this._applyClock();
+  }
+
+  /**
+   * A Cast screen signs in as a user of its own, whose profile nobody sets: there the language
+   * and the region of Home Assistant itself apply. Elsewhere the profile of the user does.
+   */
+  _castSetting(hass, name) {
+    if (!isCastReceiver() || !hass || !hass.config) return '';
+    const { language, country } = hass.config;
+    if (name === 'language') return language || '';
+    return language && country ? `${language}-${country}` : language || '';
+  }
+
+  _applyClock() {
+    if (!this._view) return;
+    const hass = this._hass;
+    const language = this._language || 'en';
+    const region = this._castSetting(hass, 'region');
+    this._view.setClock({
+      timeZone: (hass && hass.config && hass.config.time_zone) || '',
+      hour12: region ? wantsTwelveHours('language', region) : wantsTwelveHours(hass && hass.locale ? hass.locale.time_format : 'language', language),
+      language,
+    });
   }
 
   get hass() {
@@ -259,6 +285,7 @@ export class NestLyricDisplay extends HTMLElement {
     window.addEventListener('error', this._onError);
     window.addEventListener('unhandledrejection', this._onError);
     this._client.start();
+    if (this._view) this._view.resume();
     this._scheduleResize();
     this._invalidate();
   }
@@ -271,6 +298,7 @@ export class NestLyricDisplay extends HTMLElement {
     window.removeEventListener('error', this._onError);
     window.removeEventListener('unhandledrejection', this._onError);
     this._client.stop();
+    if (this._view) this._view.pause();
     forgetWaiting(this._redraw);
     clearTimeout(this._paperTimer);
     this._paperTimer = null;
@@ -293,7 +321,7 @@ export class NestLyricDisplay extends HTMLElement {
 
   _build() {
     const root = this.shadowRoot;
-    root.innerHTML = `<style>${DISPLAY_CSS}${LYRICS_CSS}</style>${SKELETON}`;
+    root.innerHTML = `<style>${DISPLAY_CSS}${LYRICS_CSS}${WEATHER_CSS}</style>${SKELETON}`;
     this._stage = root.querySelector('.stage');
     this._stage.dataset.theme = this._config.theme;
     this._stage.classList.toggle('lyrics-only', this.constructor.lyricsOnly);
@@ -305,17 +333,29 @@ export class NestLyricDisplay extends HTMLElement {
     this._artBox = root.querySelector('.art-box');
     this._art = null;
     this._canvas = null;
-    if (this._config.cover === 'plain') {
+    this._artRadio = false;
+    // A station logo is always the plain picture, so every card that draws sleeves has both.
+    if (this._config.cover === 'plain' || !this.constructor.lyricsOnly) {
       this._art = this._artBox.appendChild(document.createElement('img'));
       this._art.className = 'art';
       this._art.alt = '';
       this._art.hidden = true;
-    } else if (!this.constructor.lyricsOnly) {
+      const station = this._artBox.appendChild(document.createElement('div'));
+      station.className = 'station';
+      station.innerHTML = RADIO_ICON();
+    }
+    if (this._config.cover !== 'plain' && !this.constructor.lyricsOnly) {
       this._canvas = this._artBox.appendChild(document.createElement('canvas'));
       this._canvas.className = 'cover';
       loadTextures(this._redraw);
     }
-    this._view = new LyricsView(root.querySelector('.lyrics-body'), { t: this._t });
+    const model = this._model;
+    this._view = new LyricsView(root.querySelector('.lyrics-body'), {
+      t: this._t,
+      // The screen's own clock may be wrong; the server's is not.
+      now: () => (model.clock.ready ? model.serverNow(performance.now()) * 1000 : Date.now()),
+    });
+    this._applyClock();
     for (const button of root.querySelectorAll('.controls button')) button.addEventListener('click', () => this._pressed(button));
     this._layout = null;
     this._shown = undefined;
@@ -438,6 +478,7 @@ export class NestLyricDisplay extends HTMLElement {
     const shown = session ? this._volume.report(session.volume_level, performance.now()) : null;
     if (shown) this._showVolume(shown.sign, shown.percent);
     if (model.next && model.next.artwork_url) this._images.load(this._url(model.next.artwork_url));
+    if (this._view) this._view.setWeather(model.weather);
   }
 
   /** A newer server than this page: a Cast screen reloads itself once. */
@@ -500,6 +541,14 @@ export class NestLyricDisplay extends HTMLElement {
   _commit(track, now) {
     this._shown = track ? { key: track.key } : null;
     this._shownAt = now;
+    // A live stream has no length to show progress for, and a station logo is no record sleeve.
+    const radio = Boolean(track && track.radio);
+    this._stage.classList.toggle('radio', radio);
+    const cover = radio && this._art ? 'plain' : this._config.cover;
+    if (this._stage.dataset.cover !== cover) {
+      this._stage.dataset.cover = cover;
+      this._scheduleResize();
+    }
     this._renderNames(track);
     this._renderArt(track);
     this._renderLyrics(now);
@@ -570,12 +619,16 @@ export class NestLyricDisplay extends HTMLElement {
     this._artFor = track ? track.key : null;
     if (url === this._artUrl) return;
     // The cover that leaves goes under the stack, unless the sleeve below is the same one.
+    // A station logo never does: it was no record.
     const previous = this._artUrl;
-    if (previous && previous !== this._history[0]) {
+    if (previous && !this._artRadio && previous !== this._history[0]) {
       this._history.unshift(previous);
       this._history.length = Math.min(this._history.length, 3);
     }
     this._artUrl = url;
+    this._artRadio = Boolean(url && track && track.radio);
+    // A station logo gets the ground its drawing was made for.
+    this._artBox.dataset.ground = this._artRadio ? logoGround(this._images.image(url)) : '';
     if (this._art) {
       this._art.hidden = !url;
       if (url) this._art.src = url;
@@ -587,7 +640,7 @@ export class NestLyricDisplay extends HTMLElement {
   /** Draw the sleeves at the real pixels of the screen. Cheap to call: it happens on changes only. */
   _drawCover() {
     const canvas = this._canvas;
-    if (!canvas || this._layout === 'column' || !this._layout) return;
+    if (!canvas || this._layout === 'column' || !this._layout || this._stage.dataset.cover === 'plain') return;
     // Sharp, but bounded: blurred shadows on a canvas of a 4K panel would cost a slow screen dearly.
     const pixels = Math.min(MAX_COVER_PIXELS, Math.round(CANVAS_UNITS * this._unit * Math.min(2, window.devicePixelRatio || 1)));
     if (canvas.width !== pixels) {

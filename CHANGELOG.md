@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.17.1
+
+### What is new
+
+- **Radio stations get a screen of their own.** The station's name is the only line under the cover. Its logo is always the plain picture as wide as the section, whatever cover style the card uses: whole, with no record behind it. A logo drawn on a transparent picture gets the ground it was made for: a white logo a dark one, a black logo a light one. A station without a logo shows the egg sending out waves instead. The logo never goes under the stack of covers played before. The progress bar is hidden, since a live stream has no length.
+- **A clock and the weather instead of lyrics.** While a station does not name its song, the lyrics section shows a large clock whose colon blinks, the weather outside below it and a quiet *Live broadcast* label. The clock shows the time of Home Assistant, in its time zone. With reduced motion the colon does not blink.
+- **The weather comes from Home Assistant.** The new setting *Weather under the clock of a station* takes the first weather entity by itself (every Home Assistant gets one for its home when it is set up), or the one you choose, or none. A small widget shows a picture of the sky, the temperature now, the condition, and today's low and high from the entity's forecast on a coloured bar with a dot where the temperature is now.
+- **A Cast screen speaks the language of Home Assistant.** The screen signs in as a user of its own whose profile nobody sets, so it used English and a 12-hour clock. It now takes the language and the region of Home Assistant itself. The `language` option of the card still wins.
+- **A station that names its song shows the song**, with its lyrics as plain text when they are found. A live stream reports no duration, so they cannot be synchronised.
+- A station is recognised when Music Assistant plays it (a `…://radio/…` item) or the player reports the content type `radio` or `channel`. Any other player that shows a title without a performer or a length for three seconds is taken for a station too. A shorter gap between two songs keeps the song on screen.
+
+### Fixed
+
+- **The display no longer plays its start sound when the panel appears.** A display that is off does not report whether it is muted, and the mute was skipped in exactly that case, which is the usual one. It is now muted without waiting for a confirmation that cannot come.
+- **The sound comes back only after the panel has loaded**, two seconds after the display reports the view, instead of three seconds after the request. The panel is taken as shown as soon as the display reports it, and a display that was off gets up to ten seconds to start.
+- **The display is never left muted.** The unmute is sent even when the cast fails, and once more if the display still reports muted.
+
+### Good to know
+
+- A display that is off cannot say whether somebody muted it. If it was muted before the panel was shown, it is unmuted afterwards. A display that is on and muted stays muted, as before.
+
 ## 0.16.1
 
 ### What changed

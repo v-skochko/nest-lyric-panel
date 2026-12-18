@@ -57,11 +57,12 @@ async def test_a_new_screen_gets_lyrics_first_and_then_the_whole_state(hass, hub
 
     state = screen.state
     assert state["version"] and abs(state["now"] - dt_util.utcnow().timestamp()) < 2
-    assert state["track"] == {"key": "first band|blue lake", "title": "Blue Lake", "artist": "First Band", "album": "Album", "artwork": state["track"]["artwork"]}
+    assert state["track"] == {"key": "first band|blue lake", "title": "Blue Lake", "artist": "First Band", "album": "Album", "radio": False, "artwork": state["track"]["artwork"]}
     assert state["track"]["artwork"]["state"] == "ready" and state["track"]["artwork"]["url"].startswith("/api/nest_lyric_panel/artwork/")
     assert state["session"]["player"] == PLAYER
     assert (state["session"]["position"], state["session"]["duration"], state["session"]["volume_level"]) == (3, 200, 0.24)
     assert state["settings"] == {"sync_offset": None, "translation": True}
+    assert state["weather"] is None
 
     lyrics = screen.lyrics
     assert (lyrics["key"], lyrics["status"], lyrics["synced"], lyrics["note"]) == ("first band|blue lake", "found", True, None)
@@ -306,3 +307,43 @@ async def test_a_station_logo_stays_while_a_different_album_waits_for_its_cover(
     play(hass, "Green Hill", picture="/pic/logo")
     await settle()
     assert screen.state["track"]["artwork"] == {"state": "ready", "url": url}, "without album names an unchanged picture is not suspicious"
+
+async def test_a_music_assistant_station_shows_its_name_and_logo_and_looks_nothing_up(hass, hub):
+    hass.states.async_set(PLAYER, "playing", player_attributes("Radio ROKS", None, duration=None, picture="/pic/roks", media_content_id="library://radio/15"))
+    screen = Screen(hub.tracker_for(PLAYER))
+    await settle()
+    track = screen.state["track"]
+    assert (track["key"], track["title"], track["artist"], track["radio"]) == ("radio|radio roks", "Radio ROKS", "", True)
+    assert track["artwork"]["state"] == "ready", "the station logo is the cover"
+    assert screen.lyrics == {"type": "lyrics", "key": "radio|radio roks", "status": "radio"}
+    assert hub.fake.lookups == [] and hub.fake.posts == []
+
+    hass.states.async_set(PLAYER, "playing", player_attributes("Blue Lake", "First Band", duration=None, picture="/pic/roks", media_content_id="library://radio/15"))
+    await settle()
+    track = screen.state["track"]
+    assert (track["key"], track["radio"]) == ("first band|blue lake", True), "a station that names its song shows the song"
+    assert [ref.title for ref in hub.fake.lookups] == ["Blue Lake"]
+
+
+async def test_a_player_that_does_not_say_radio_gets_its_station_once_the_bare_title_stays(hass, hub, monkeypatch):
+    from custom_components.nest_lyric_panel import tracker
+
+    monkeypatch.setattr(tracker, "STATION_SETTLE_SECONDS", 0.3)
+    screen = Screen(hub.tracker_for(PLAYER))
+    hass.states.async_set(PLAYER, "playing", player_attributes("Network", "", duration=0))
+    await settle(0.1)
+    hass.states.async_set(PLAYER, "playing", player_attributes("Blue Lake", "First Band"))
+    await settle(0.4)
+    assert screen.state["track"]["key"] == "first band|blue lake", "a bare title between two songs is not a station"
+
+    hass.states.async_set(PLAYER, "playing", player_attributes("Radio ROKS", "", duration=0, picture="/pic/roks"))
+    await settle(0.1)
+    assert screen.state["track"]["key"] == "first band|blue lake"
+    await settle(0.4)
+    track = screen.state["track"]
+    assert (track["key"], track["title"], track["radio"]) == ("radio|radio roks", "Radio ROKS", True)
+    assert screen.lyrics["status"] == "radio"
+
+    hass.states.async_set(PLAYER, "idle", player_attributes("Radio ROKS", "", duration=0))
+    await settle(0.4)
+    assert screen.state["track"] is None, "an idle player with a leftover title shows nothing"

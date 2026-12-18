@@ -13,6 +13,10 @@ const SHOTS = [
   ['hub-dark-plain', 1024, 600, 'theme=dark&scene=plain&paused=1'],
   ['hub-dark-notfound', 1024, 600, 'theme=dark&scene=notfound&paused=1'],
   ['hub-dark-untranslated', 1024, 600, 'theme=dark&scene=untranslated&paused=1'],
+  ['hub-dark-radio', 1024, 600, 'theme=dark&scene=radio'],
+  ['hub-light-radio', 1024, 600, 'theme=light&scene=radio&logo=white'],
+  ['tv-dark-radio', 1920, 1080, 'theme=dark&scene=radio'],
+  ['hub-light-radio-nologo', 1024, 600, 'theme=light&scene=radio&logo=none&weather=none'],
   ['column-dark', 520, 420, 'theme=dark&mode=column&width=420&paused=1'],
   ['column-light', 520, 420, 'theme=light&mode=column&width=420&paused=1'],
 ];

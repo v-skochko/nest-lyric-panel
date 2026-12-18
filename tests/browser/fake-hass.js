@@ -50,6 +50,8 @@ export function createHass({ language = 'en', version } = {}) {
   const calls = [];
   const hass = {
     language,
+    config: { time_zone: 'Europe/Kyiv', language: 'uk', country: 'UA' },
+    locale: { language, time_format: 'language' },
     connection,
     callService: async (domain, service, data) => {
       calls.push({ domain, service, data });

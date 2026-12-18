@@ -26,6 +26,9 @@ _DASH_SUFFIX = re.compile(
 _FEATURE_TAIL = re.compile(rf"\s+(?:{_FEATURE_WORDS})\s+.*$", re.IGNORECASE)
 _ARTIST_SPLIT = re.compile(rf"\s*(?:,|;|/|&|\s+x\s+|\s+(?:{_FEATURE_WORDS})\s+)\s*", re.IGNORECASE)
 _TOPIC_SUFFIX = re.compile(r"\s+-\s+topic$", re.IGNORECASE)
+# Music Assistant names a station "<provider>://radio/<id>", such as library://radio/15.
+_RADIO_URI = re.compile(r"^[a-z][a-z0-9_+.-]*://radio/", re.IGNORECASE)
+_RADIO_CONTENT_TYPES = frozenset({"radio", "channel"})
 
 
 def normalize(value: str | None) -> str:
@@ -104,10 +107,19 @@ class TrackRef:
     title: str
     album: str = ""
     duration: float = 0.0
+    # Played by a radio station. Without an artist, the title is the station's name.
+    radio: bool = False
+
+    @property
+    def station(self) -> bool:
+        """A station that does not say which song it plays: nothing to look lyrics up for."""
+        return self.radio and not self.artist.strip()
 
     @property
     def display_key(self) -> str:
         """Identity used by the screen: same song, whatever its duration."""
+        if self.station:
+            return f"radio|{loose(self.title)}"
         return f"{loose(self.artist)}|{loose(self.title)}"
 
     @property
@@ -116,20 +128,52 @@ class TrackRef:
         return f"{self.display_key}|{round(self.duration)}"
 
     def __bool__(self) -> bool:
-        return bool(self.artist.strip() and self.title.strip())
+        return bool(self.title.strip() and (self.artist.strip() or self.radio))
 
 
-def track_from_attributes(attributes: dict | None) -> TrackRef | None:
-    """Build a TrackRef from media_player attributes, or None without a title and artist."""
-    attributes = attributes or {}
-    title = str(attributes.get("media_title") or "").strip()
-    artist = str(attributes.get("media_artist") or "").strip()
-    if not title or not artist:
-        return None
+def _duration(attributes: dict) -> float:
     try:
         duration = float(attributes.get("media_duration") or 0)
     except (TypeError, ValueError):
-        duration = 0.0
+        return 0.0
     if duration != duration or duration < 0:  # NaN or negative
-        duration = 0.0
-    return TrackRef(artist, title, str(attributes.get("media_album_name") or "").strip(), duration)
+        return 0.0
+    return duration
+
+
+def radio_signal(attributes: dict | None) -> bool:
+    """Whether the player says outright that it plays a radio station."""
+    attributes = attributes or {}
+    content_id = str(attributes.get("media_content_id") or "")
+    content_type = str(attributes.get("media_content_type") or "").strip().lower()
+    return bool(_RADIO_URI.match(content_id)) or content_type in _RADIO_CONTENT_TYPES
+
+
+def bare_title(attributes: dict | None) -> str:
+    """A title with no performer and no length, the way most players show a station.
+
+    Players also report that briefly between two songs, so only a title that
+    stays like this is taken for a station.
+    """
+    attributes = attributes or {}
+    title = str(attributes.get("media_title") or "").strip()
+    artist = str(attributes.get("media_artist") or "").strip()
+    return title if title and not artist and not _duration(attributes) else ""
+
+
+def track_from_attributes(attributes: dict | None, assume_radio: bool = False) -> TrackRef | None:
+    """Build a TrackRef from media_player attributes.
+
+    A song needs a title and an artist. A radio station needs its name as the
+    title, and either the player saying it is radio or ``assume_radio``.
+    """
+    attributes = attributes or {}
+    title = str(attributes.get("media_title") or "").strip()
+    artist = str(attributes.get("media_artist") or "").strip()
+    if not title:
+        return None
+    radio = assume_radio or radio_signal(attributes)
+    duration = _duration(attributes)
+    if not artist:
+        return TrackRef("", title, "", 0.0, radio=True) if radio and not duration else None
+    return TrackRef(artist, title, str(attributes.get("media_album_name") or "").strip(), duration, radio=radio)

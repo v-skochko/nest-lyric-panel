@@ -59,8 +59,11 @@ def services(hass):
 
 @pytest.fixture(autouse=True)
 def fast_confirmation(monkeypatch):
-    """The wait for the display to confirm the view is not what is tested here."""
+    """The waits for the display are not what is tested here."""
     monkeypatch.setattr(cast_manager, "CONFIRM_SECONDS", 0.01)
+    monkeypatch.setattr(cast_manager, "MUTE_SETTLE_SECONDS", 0.01)
+    monkeypatch.setattr(cast_manager, "UNMUTE_DELAY_SECONDS", 0.01)
+    monkeypatch.setattr(cast_manager, "MUTE_CONFIRM_SECONDS", 0.3)
 
 
 async def started(hass, hub, **changes):
@@ -173,6 +176,89 @@ async def test_mute_before_cast_is_restored_and_an_unknown_mute_state_stops_the_
     await settle(0.1)
     assert services == [] and (second.status, second.reason) == ("error", "mute_unconfirmed")
     second.stop()
+
+
+async def test_a_display_that_is_off_is_muted_before_the_panel_and_unmuted_after_it_loaded(hass, hub, services, monkeypatch):
+    monkeypatch.setattr(cast_manager, "UNMUTE_DELAY_SECONDS", 0.3)
+    hass.states.async_set(SCREEN, "off", {})  # off: Home Assistant shows no volume attributes
+    hass.states.async_set(MA, "playing", player_attributes("Radio ROKS", None, duration=None))
+    zone = await started(hass, hub, mute_before_cast=True)
+    assert services == [("mute", True), ("show", SCREEN, "lovelace", "nest-hub")], "muted although the state could not say so"
+    assert hass.states.get(SCREEN).attributes["is_volume_muted"] is True, "still muted while the panel plays its start sound"
+
+    await settle(0.4)
+    assert services[-1] == ("mute", False)
+    assert hass.states.get(SCREEN).attributes["is_volume_muted"] is False
+    assert (zone.status, zone.reason) == ("showing", "panel_showing")
+    zone.stop()
+
+
+async def test_a_slow_display_stays_muted_until_it_reports_the_panel(hass, hub, monkeypatch):
+    monkeypatch.setattr(cast_manager, "CONFIRM_SECONDS", 2.0)
+    calls = []
+
+    async def show(call):
+        calls.append("show")
+
+        async def report_later():
+            await settle(0.4)  # a display that was off takes a while to load the panel
+            calls.append("panel")
+            panel_showing(hass)
+
+        hass.async_create_task(report_later())
+
+    async def mute(call):
+        calls.append(("mute", call.data["is_volume_muted"]))
+        state = hass.states.get(SCREEN)
+        hass.states.async_set(SCREEN, state.state, {**state.attributes, "is_volume_muted": call.data["is_volume_muted"]})
+
+    hass.services.async_register("cast", "show_lovelace_view", show)
+    hass.services.async_register("media_player", "volume_mute", mute)
+    hass.states.async_set(SCREEN, "off", {})
+    hass.states.async_set(MA, "playing", player_attributes("Song", "Band"))
+    zone = await started(hass, hub, mute_before_cast=True)
+    await settle(0.6)
+    assert calls == [("mute", True), "show", "panel", ("mute", False)], "the sound comes back only after the panel is there"
+    assert (zone.status, zone.reason) == ("showing", "panel_showing")
+    zone.stop()
+
+
+async def test_the_sound_comes_back_when_the_cast_fails_and_an_ignored_unmute_is_sent_again(hass, hub, monkeypatch):
+    calls = []
+    ignored = {"unmute": 1}
+
+    async def show(call):
+        calls.append("show")
+        raise RuntimeError("Cast rejected the view")
+
+    async def mute(call):
+        wanted = call.data["is_volume_muted"]
+        calls.append(("mute", wanted))
+        if not wanted and ignored["unmute"]:
+            ignored["unmute"] -= 1
+            return
+        state = hass.states.get(SCREEN)
+        hass.states.async_set(SCREEN, state.state, {**state.attributes, "is_volume_muted": wanted})
+
+    hass.services.async_register("cast", "show_lovelace_view", show)
+    hass.services.async_register("media_player", "volume_mute", mute)
+    hass.states.async_set(SCREEN, "idle", {"is_volume_muted": False})
+    hass.states.async_set(MA, "playing", player_attributes("Song", "Band"))
+    zone = await started(hass, hub, mute_before_cast=True)
+    await settle(0.5)
+    assert calls == [("mute", True), "show", ("mute", False), ("mute", False)]
+    assert hass.states.get(SCREEN).attributes["is_volume_muted"] is False
+    assert (zone.status, zone.reason) == ("error", "cast_request_failed")
+    zone.stop()
+
+
+async def test_a_display_muted_by_somebody_else_stays_muted(hass, hub, services):
+    hass.states.async_set(SCREEN, "idle", {"is_volume_muted": True})
+    hass.states.async_set(MA, "playing", player_attributes("Song", "Band"))
+    zone = await started(hass, hub, mute_before_cast=True)
+    assert services == [("show", SCREEN, "lovelace", "nest-hub")]
+    assert hass.states.get(SCREEN).attributes["is_volume_muted"] is True
+    zone.stop()
 
 
 async def test_watchdog_shows_the_panel_again_when_its_card_goes_silent(hass, hub, services, monkeypatch):

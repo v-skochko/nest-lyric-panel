@@ -21,6 +21,7 @@ from .const import (
     DEFAULT_SYNC_TOLERANCE,
     DURATION_WAIT_SECONDS,
     NEXT_TRACK_REFRESH_SECONDS,
+    STATION_SETTLE_SECONDS,
     SYNC_WAIT_SECONDS,
     TRACK_SETTLE_SECONDS,
     VERSION,
@@ -28,7 +29,7 @@ from .const import (
 from .lyrics import LyricsResult, sync_decision
 from .queue import NextTrack, async_next_track, provider_for
 from .session import session_payload
-from .track import TrackRef, track_from_attributes
+from .track import TrackRef, bare_title, track_from_attributes
 from .translation import PRIORITY_CURRENT, PRIORITY_NEXT
 
 if TYPE_CHECKING:
@@ -38,7 +39,13 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 _UNSET: Any = object()
+# A bare title that may still turn out to be a station: the screen keeps what it shows.
+_UNDECIDED: Any = object()
 LYRICS_RETRY_SECONDS = (5, 30, 120)
+# What a station that does not name its songs has instead of lyrics.
+ON_AIR = LyricsResult("radio")
+# A bare title counts as a station only while the player is in one of these states.
+_STATION_STATES = ("playing", "paused", "buffering")
 
 Send = Callable[[dict[str, Any]], None]
 
@@ -64,6 +71,7 @@ class SessionTracker:
         self._track: TrackRef | None = None
         self._content_id = ""
         self._changed_at: float | None = None
+        self._bare: tuple[str, str, float] | None = None  # source, title, first seen
 
         self._lyrics_ref: TrackRef | None = None
         self._lyrics: LyricsResult | None = None
@@ -188,7 +196,11 @@ class SessionTracker:
         source = self._source()
         self._player = source
         state = self.hass.states.get(source) if source else None
-        track = track_from_attributes(state.attributes) if state is not None else None
+        track = self._read_track(source, state)
+        if track is _UNDECIDED:
+            self._cancel("settle")
+            self._pending = _UNSET
+            return
         identity = (source, track.display_key) if source and track else None
 
         if identity != self._identity:
@@ -216,6 +228,30 @@ class SessionTracker:
             self._update_artwork()
         self._push_state()
 
+    def _read_track(self, source: str | None, state: Any) -> Any:
+        """The track or station a player reports: a TrackRef, None or _UNDECIDED.
+
+        A player that does not say it plays radio still gets its station shown,
+        once a title without a performer or a length has stayed long enough.
+        Until then the answer is _UNDECIDED, so that a song is not replaced by an
+        empty screen for the moment between two songs.
+        """
+        track = track_from_attributes(state.attributes) if state is not None else None
+        title = bare_title(state.attributes) if track is None and source and state is not None and state.state in _STATION_STATES else ""
+        if not title:
+            self._bare = None
+            self._cancel("station")
+            return track
+        now = time.monotonic()
+        if self._bare is None or self._bare[:2] != (source, title):
+            self._bare = (source, title, now)
+        waited = now - self._bare[2]
+        if waited >= STATION_SETTLE_SECONDS:
+            return track_from_attributes(state.attributes, assume_radio=True)
+        if "station" not in self._timers:
+            self._later("station", STATION_SETTLE_SECONDS - waited + 0.05, self.refresh)
+        return _UNDECIDED
+
     @callback
     def _commit_track(self) -> None:
         """Adopt the track the players have settled on."""
@@ -223,7 +259,9 @@ class SessionTracker:
         self._pending = _UNSET
         source = self._source()
         state = self.hass.states.get(source) if source else None
-        track = track_from_attributes(state.attributes) if state is not None else None
+        track = self._read_track(source, state)
+        if track is _UNDECIDED:
+            return  # refresh() commits once the bare title is decided
         identity = (source, track.display_key) if source and track else None
         previous_identity, previous_track = self._identity, self._track
         if identity == previous_identity:
@@ -313,6 +351,12 @@ class SessionTracker:
 
     @callback
     def _start_lyrics(self, ref: TrackRef, keep_current: bool = False) -> None:
+        if ref.station:
+            # A station that does not name its songs: there is nothing to look up.
+            self._lyrics_ref, self._lyrics, self._lyrics_error = None, ON_AIR, False
+            self._translation_key = None
+            self._retain_translations()
+            return
         self._lyrics_ref = ref
         cached = self.hub.lyrics.peek(ref)
         if cached is not None:
@@ -637,6 +681,7 @@ class SessionTracker:
                 "title": track.title,
                 "artist": track.artist,
                 "album": track.album,
+                "radio": track.radio,
                 "artwork": dict(self._art),
             }
             if track
@@ -653,7 +698,12 @@ class SessionTracker:
                 "sync_offset": settings.get("sync_offset"),
                 "translation": self.hub.translation.enabled,
             },
+            "weather": self.hub.weather.payload(),
         }
+
+    @callback
+    def weather_changed(self) -> None:
+        self._push_state()
 
     @callback
     def _push_state(self) -> None:

@@ -20,6 +20,8 @@ export const DISPLAY_CSS = `
 .name-text{display:block;width:100%;overflow-wrap:anywhere;line-height:1;color:var(--nlp-name);font-weight:700}
 .name-box.performer .name-text{color:var(--nlp-muted);font-weight:500}
 .album{flex:none;height:1.3em;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:1.5em;line-height:1.3;color:var(--nlp-muted)}
+.stage.radio .progress{visibility:hidden}
+.stage[data-cover=plain] .cover,.stage:not([data-cover=plain]) .art{display:none}
 .progress{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:.8em;height:1.8em;padding:0 .8em;font-weight:500;font-variant-numeric:tabular-nums;color:var(--nlp-muted)}
 .progress span{font-size:1.4em}
 .progress-track{height:.3em;overflow:hidden;border-radius:1em;background:var(--nlp-track)}
@@ -45,6 +47,15 @@ export const DISPLAY_CSS = `
 .stage[data-cover=plain] .art-box{width:100%;height:auto;aspect-ratio:1;margin-bottom:.8em;background:radial-gradient(circle closest-side,#8d9096 8%,#0d0d0d 8.6% 31%,#0006 31.6% 33%,#0000 33.6%),linear-gradient(135deg,var(--nlp-blank2),var(--nlp-blank))}
 .art{display:block;width:100%;height:100%;object-fit:cover}
 .art[hidden]{display:none}
+/* A station: its logo whole on a plain ground (a logo is often transparent), or the egg with waves without one. */
+.stage.radio[data-cover=plain] .art-box{background:var(--nlp-side)}
+.stage.radio[data-cover=plain] .art-box[data-ground=dark]{background:#1b1c20}
+.stage.radio[data-cover=plain] .art-box[data-ground=light]{background:#f1f2f4}
+.stage.radio .art{object-fit:contain}
+.stage.radio .art-box:is([data-ground=dark],[data-ground=light],[data-ground=plain]) .art{box-sizing:border-box;padding:14%}
+.station{display:none;position:absolute;inset:0;place-items:center;color:var(--nlp-muted)}
+.station svg{width:58%;height:auto;overflow:visible}
+.stage.radio[data-cover=plain] .art[hidden]~.station{display:grid}
 
 /* Column: a lyrics-only card that sits among other dashboard cards */
 .stage[data-layout=column],.stage.lyrics-only{display:block}
